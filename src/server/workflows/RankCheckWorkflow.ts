@@ -150,6 +150,7 @@ async function finalizeRankCheckRun(input: {
   projectId: string;
   billingCustomer: BillingCustomerContext;
   trigger: RankCheckParams["trigger"];
+  devices: RankCheckParams["devices"];
   batchError: string | null;
   queueStats: QueuedCheckStats | null;
 }) {
@@ -166,27 +167,44 @@ async function finalizeRankCheckRun(input: {
 
   const nowIso = new Date().toISOString();
 
-  // Snapshots were written incrementally by each batch step.
-  // Count from DB to get the authoritative keyword count.
+  // Snapshots were written incrementally by each batch step. Count from the
+  // DB: a keyword is checked when any device has a snapshot, but the run is
+  // partial when any device is missing one, so a lost device still shows.
   const snapshots = await RankTrackingRepository.getSnapshotsForRun(
     input.runId,
   );
   const keywordsChecked = new Set(snapshots.map((s) => s.trackingKeywordId))
     .size;
+  const devices: Array<"desktop" | "mobile"> =
+    input.devices === "both" ? ["desktop", "mobile"] : [input.devices];
+  const checkedByDevice = devices.map((device) => ({
+    device,
+    count: new Set(
+      snapshots
+        .filter((s) => s.device === device)
+        .map((s) => s.trackingKeywordId),
+    ).size,
+  }));
 
   const keywordsTotal = run.keywordsTotal || keywordsChecked;
-  const incompleteCount = keywordsTotal - keywordsChecked;
+  const isPartial = checkedByDevice.some((d) => d.count < keywordsTotal);
 
   // Batch steps record the first per-keyword rejection on the run as it
   // happens, so a failed run shows the vendor's reason rather than a count.
   const keywordError = run.errorMessage ?? input.batchError;
   const status =
     keywordsChecked === 0 && keywordsTotal > 0 ? "failed" : "completed";
+  const checkedSummary =
+    checkedByDevice.length > 1
+      ? checkedByDevice
+          .map(({ device, count }) => `${count} of ${keywordsTotal} ${device}`)
+          .join(" and ")
+      : `${keywordsChecked} of ${keywordsTotal}`;
   const errorMessage =
     status === "failed"
       ? (keywordError ?? "No keywords could be checked.")
-      : incompleteCount > 0
-        ? `Checked ${keywordsChecked} of ${keywordsTotal} keyword(s)${keywordError ? `: ${keywordError}` : ""}`
+      : isPartial
+        ? `Checked ${checkedSummary} keyword(s)${keywordError ? `: ${keywordError}` : ""}`
         : null;
 
   // Flipping status away from 'pending'/'running' is what releases the
@@ -394,6 +412,7 @@ export class RankCheckWorkflow extends WorkflowEntrypoint<
           projectId,
           billingCustomer,
           trigger,
+          devices,
           batchError,
           queueStats,
         }),
