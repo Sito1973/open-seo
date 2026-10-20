@@ -142,10 +142,7 @@ async function getKeywords(projectId: string, organizationId: string) {
 }
 
 async function getEmergingQueries(projectId: string, organizationId: string) {
-  const { endDate } = resolveDateRange({ dateRange: "last_7_days" });
-  const startDate = new Date(Date.parse(endDate) - 6 * 86400_000)
-    .toISOString()
-    .slice(0, 10);
+  const { startDate, endDate } = resolveDateRange({ dateRange: "last_7_days" });
   const baselineEndDate = new Date(Date.parse(startDate) - 86400_000)
     .toISOString()
     .slice(0, 10);
