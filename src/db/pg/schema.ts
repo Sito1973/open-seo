@@ -13,3 +13,4 @@ export * from "./ai-visibility.schema";
 export * from "./google-places.schema";
 export * from "./gbp.schema";
 export * from "./serp.schema";
+export * from "./social.schema";

@@ -274,6 +274,13 @@
       "when": 1792594765243,
       "tag": "0038_keyword_difficulty_estimates",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798107485994,
+      "tag": "0039_social_history",
+      "breakpoints": true
     }
   ]
 }

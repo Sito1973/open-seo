@@ -20,6 +20,7 @@ import * as sqliteAiVisibility from "./ai-visibility.schema";
 import * as sqliteGooglePlaces from "./google-places.schema";
 import * as sqliteGbp from "./gbp.schema";
 import * as sqliteSerp from "./serp.schema";
+import * as sqliteSocial from "./social.schema";
 import * as pgApp from "./pg/app.schema";
 import * as pgProjectContext from "./pg/project-context.schema";
 import * as pgReports from "./pg/reports.schema";
@@ -35,6 +36,7 @@ import * as pgAiVisibility from "./pg/ai-visibility.schema";
 import * as pgGooglePlaces from "./pg/google-places.schema";
 import * as pgGbp from "./pg/gbp.schema";
 import * as pgSerp from "./pg/serp.schema";
+import * as pgSocial from "./pg/social.schema";
 
 // Guards the ONE structural artifact `db:generate` does not regenerate: the
 // hand-written Postgres schema. The provider-aware `db`/`@/db/schema` barrel
@@ -171,6 +173,7 @@ const sqliteAppTables = tablesFrom(
   sqliteGooglePlaces,
   sqliteGbp,
   sqliteSerp,
+  sqliteSocial,
 );
 const pgAppTables = tablesFrom(
   pgApp,
@@ -187,6 +190,7 @@ const pgAppTables = tablesFrom(
   pgGooglePlaces,
   pgGbp,
   pgSerp,
+  pgSocial,
 );
 const sqliteAuthTables = tablesFrom(sqliteAuth);
 const pgAuthTables = tablesFrom(pgAuth);

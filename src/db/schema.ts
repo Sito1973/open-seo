@@ -14,6 +14,7 @@ import * as sqliteAiVisibility from "./ai-visibility.schema";
 import * as sqliteGooglePlaces from "./google-places.schema";
 import * as sqliteGbp from "./gbp.schema";
 import * as sqliteSerp from "./serp.schema";
+import * as sqliteSocial from "./social.schema";
 import * as pgApp from "./pg/app.schema";
 import * as pgProjectContext from "./pg/project-context.schema";
 import * as pgReports from "./pg/reports.schema";
@@ -29,6 +30,7 @@ import * as pgAiVisibility from "./pg/ai-visibility.schema";
 import * as pgGooglePlaces from "./pg/google-places.schema";
 import * as pgGbp from "./pg/gbp.schema";
 import * as pgSerp from "./pg/serp.schema";
+import * as pgSocial from "./pg/social.schema";
 
 // Canonical schema barrel. Repositories import their tables from here and the
 // provider-aware `db` from "@/db", so each repository is written ONCE for both
@@ -54,7 +56,8 @@ type AppSchema = typeof sqliteApp &
   typeof sqliteAiVisibility &
   typeof sqliteGooglePlaces &
   typeof sqliteGbp &
-  typeof sqliteSerp;
+  typeof sqliteSerp &
+  typeof sqliteSocial;
 
 const runtimeSchema =
   getDatabaseProvider() === "postgres"
@@ -74,6 +77,7 @@ const runtimeSchema =
         ...pgGooglePlaces,
         ...pgGbp,
         ...pgSerp,
+        ...pgSocial,
       }
     : {
         ...sqliteApp,
@@ -91,6 +95,7 @@ const runtimeSchema =
         ...sqliteGooglePlaces,
         ...sqliteGbp,
         ...sqliteSerp,
+        ...sqliteSocial,
       };
 
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- guarded by schema-parity.test.ts
@@ -148,4 +153,7 @@ export const {
   serpObservationResults,
   serpObservationFeatures,
   keywordDifficultyEstimates,
+  socialAccounts,
+  socialSnapshots,
+  socialPosts,
 } = schema;
