@@ -241,6 +241,7 @@ const SECTIONS = [
       "get_tiktok_videos",
       "get_facebook_posts",
       "get_meta_ad_library_ads",
+      "update_social_tracking",
     ],
     status: (p: DataSourceProviders): SectionStatus =>
       p.treg

@@ -58,6 +58,10 @@ import {
   getTiktokVideosTool,
 } from "@/server/mcp/tools/tiktok-facebook-tools";
 import { getMetaAdLibraryAdsTool } from "@/server/mcp/tools/meta-ads-tools";
+import {
+  getSocialHistoryTool,
+  updateSocialTrackingTool,
+} from "@/server/mcp/tools/social-tracking-tools";
 import { estimateKeywordDifficultyTool } from "@/server/mcp/tools/estimate-keyword-difficulty";
 import { getSearchTrendsTool } from "@/server/mcp/tools/get-search-trends";
 import {
@@ -367,6 +371,8 @@ export function createOpenSeoMcpServer(
     register(getTiktokVideosTool);
     register(getFacebookPostsTool);
     register(getMetaAdLibraryAdsTool);
+    register(updateSocialTrackingTool);
+    register(getSocialHistoryTool);
   }
   // Difficulty estimates stand in for DataForSEO's difficulty, and search
   // trends run on SERPAPI_API_KEY, which is not used next to it, so installs
