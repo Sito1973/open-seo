@@ -171,8 +171,14 @@ const reviewsSchema = recipeAnswer(
       z.object({ name: text, url: text, reviews: count }),
       text.transform((name) => ({ name, url: null, reviews: null })),
     ]),
-    // Not tolerant: a reply in another shape must not read as no reply.
-    owner_reply: z.object({ text: z.string(), date: text }).nullish(),
+    // The same two shapes, and no other: a reply it cannot read must not count
+    // as no reply.
+    owner_reply: z
+      .union([
+        z.object({ text: z.string(), date: text }),
+        z.string().transform((reply) => ({ text: reply, date: null })),
+      ])
+      .nullish(),
   }),
 );
 

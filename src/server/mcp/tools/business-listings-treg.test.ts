@@ -194,6 +194,7 @@ it("reads another business's newest reviews with the owner's replies, and its to
               owner_reply: { text: "Lo sentimos" },
             },
             { author: "Luis", rating: 5, owner_reply: null },
+            { author: "Eva", rating: 4, owner_reply: "Gracias" },
           ],
         },
         140,
@@ -227,6 +228,7 @@ it("reads another business's newest reviews with the owner's replies, and its to
         owner_answer: "Lo sentimos",
       },
       { profile_name: "Luis", owner_answer: null },
+      { profile_name: "Eva", owner_answer: "Gracias" },
     ],
   });
   expect(textContent(result)).toContain(

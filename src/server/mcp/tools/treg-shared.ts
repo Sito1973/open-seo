@@ -13,7 +13,7 @@ import {
   looseObjectOutputSchema,
   optionalMetaOutputSchema,
 } from "@/server/mcp/output-schemas";
-import { formatMcpCell, truncatedCell } from "@/server/mcp/table";
+import { truncatedCell } from "@/server/mcp/table";
 import { formatCount } from "@/shared/format";
 
 // What the treg tools share: competitors' Instagram, TikTok, Facebook and Meta
@@ -81,6 +81,7 @@ export function postsLine(
     averages: Record<string, number | null>;
   },
 ) {
+  const age = summary.daysSinceNewest;
   const averages = Object.entries(input.averages)
     .map(([name, average]) => `${countText(average)} ${name}`)
     .join(", ");
@@ -88,7 +89,7 @@ export function postsLine(
     summary.pinned > 0
       ? ` The averages leave out ${plural(summary.pinned, `pinned ${input.noun}`)}, because an account pins its old hits.`
       : "";
-  return `${plural(summary.posts, input.noun)} of ${input.account}, newest first: ${summary.postsLast30DaysIsMinimum ? "at least " : ""}${summary.postsLast30Days} in the last 30 days, the newest ${formatMcpCell(summary.daysSinceNewest)} days ago; average ${averages}.${pinned}`;
+  return `${plural(summary.posts, input.noun)} of ${input.account}, newest first: ${summary.postsLast30DaysIsMinimum ? "at least " : ""}${summary.postsLast30Days} in the last 30 days, the newest ${age == null ? "— days" : plural(age, "day")} ago; average ${averages}.${pinned}`;
 }
 
 /** The line that announces the images attached after a table. */
