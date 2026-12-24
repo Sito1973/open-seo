@@ -81,6 +81,7 @@ beforeEach(() => {
   vi.stubEnv("DATAFORSEO_API_KEY", "");
   vi.stubEnv("AUTH_MODE", "");
   vi.stubEnv("GOOGLE_PLACES_API_KEY", "places-key");
+  vi.stubEnv("TREG_API_KEY", "");
   vi.stubGlobal("fetch", mocks.fetch);
   mocks.getProjectForOrganization.mockResolvedValue({
     id: projectId,
@@ -254,7 +255,7 @@ it("credits each Places review's author and leaves out the owner-replied column"
   expect(text).not.toContain("owner replied");
 });
 
-it("reads posts of the project's own listings only", async () => {
+it("reads posts of the project's own listings only, without TREG_API_KEY", async () => {
   google({
     ...ownLocations,
     "/localPosts": {
@@ -276,12 +277,12 @@ it("reads posts of the project's own listings only", async () => {
     updates: [{ post_text: "Martes de alitas" }],
   });
 
-  await expect(
-    getBusinessUpdatesTool.handler(
-      { projectId, placeId: "p-other" },
-      toolContext,
-    ),
-  ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+  const refusal = getBusinessUpdatesTool.handler(
+    { projectId, placeId: "p-other" },
+    toolContext,
+  );
+  await expect(refusal).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+  await expect(refusal).rejects.toThrow("TREG_API_KEY");
   expect(requestedUrls().some((url) => url.includes("places.googleapis"))).toBe(
     false,
   );

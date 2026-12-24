@@ -587,7 +587,7 @@ export const getBusinessUpdatesTool = {
   },
   handler: withMcpProjectAuth(async (args: GetBusinessUpdatesArgs, context) => {
     if (await usesGoogleFallbacks()) {
-      const google = await readGoogleBusinessUpdates(args);
+      const google = await readGoogleBusinessUpdates(args, context);
       return mcpResponse({
         text: [updatesText(google.updates), ...google.notes].join("\n"),
         meta: buildProjectMeta(context, args.projectId, `/p/${args.projectId}`),

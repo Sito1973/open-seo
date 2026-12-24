@@ -93,24 +93,32 @@ describe("toModelOutput", () => {
 });
 
 // SAM saves every tool result in its chat history, and Google's terms restrict
-// storing Places content, so the tools that switch to Places must refuse.
-it("refuses the local tools that would run on Google Places", async () => {
+// storing Places content, so the tools that switch to Places must refuse, and
+// so must the one that reads Google Maps through treg.
+it.each([
+  {
+    key: "GOOGLE_PLACES_API_KEY",
+    names: [
+      "search_local_businesses",
+      "get_local_serp_results",
+      "get_local_rank_grid",
+      "get_business_profile",
+      "get_business_reviews",
+      "get_business_updates",
+    ],
+  },
+  { key: "TREG_API_KEY", names: ["get_business_updates"] },
+])("refuses the local tools that $key makes read Google Maps", async (row) => {
   vi.stubEnv("DATAFORSEO_API_KEY", "");
   vi.stubEnv("AUTH_MODE", "");
-  vi.stubEnv("GOOGLE_PLACES_API_KEY", "places-key");
+  vi.stubEnv("GOOGLE_PLACES_API_KEY", "");
+  vi.stubEnv(row.key, "key");
   const tools = buildSamMcpTools(makeToolContext().auth, {
     id: "project_1",
     domain: null,
   });
 
-  for (const name of [
-    "search_local_businesses",
-    "get_local_serp_results",
-    "get_local_rank_grid",
-    "get_business_profile",
-    "get_business_reviews",
-    "get_business_updates",
-  ]) {
+  for (const name of row.names) {
     await expect(
       tools[name]?.execute?.({}, callOptions),
     ).resolves.toHaveProperty(

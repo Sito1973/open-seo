@@ -65,6 +65,10 @@ export function formatBusinessDataCoordinate(near: {
   return `${formatCoordinate(near.latitude)},${formatCoordinate(near.longitude)},${radius}`;
 }
 
+/** businessName without DataForSEO: its description, and the error it gives. */
+export const NAME_NOT_SUPPORTED =
+  "businessName is not supported on this server: pass placeId instead, the place_id of a search_local_businesses or get_local_serp_results row. list_google_business_profile_locations gives your own locations' place IDs.";
+
 export const businessIdentifierInputSchema = {
   businessName: z
     .string()

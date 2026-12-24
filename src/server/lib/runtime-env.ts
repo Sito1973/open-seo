@@ -93,7 +93,9 @@ export async function getGoogleFallbackKey(
     | "GOOGLE_ADS_CUSTOMER_ID"
     | "BRIGHTDATA_API_KEY"
     | "SERPAPI_API_KEY"
-    | "OPENPAGERANK_API_KEY",
+    | "OPENPAGERANK_API_KEY"
+    // Google Maps posts and reviews. treg's other tools ask getTregKey().
+    | "TREG_API_KEY",
 ): Promise<string | null> {
   if (!(await usesGoogleFallbacks())) return null;
   return (await getOptionalEnvValue(name)) ?? null;

@@ -11,7 +11,12 @@ import {
 } from "@/server/lib/gbpErrors";
 import { fetchPlaceDetails } from "@/server/lib/googlePlaces";
 import { getGoogleFallbackKey } from "@/server/lib/runtime-env";
+import { getTregKey } from "@/server/lib/treg";
 import { formatMcpCell } from "@/server/mcp/table";
+import {
+  readTregReviews,
+  readTregUpdates,
+} from "@/server/mcp/tools/business-listings-treg";
 import { GBP_STORAGE_NOTE } from "@/server/mcp/tools/business-profile-format";
 import {
   cidFromMapsUri,
@@ -20,8 +25,12 @@ import {
   placesResponseFields,
   toLocalRow,
 } from "@/server/mcp/tools/local-seo-places";
-import { resolveBusinessIdentifier } from "@/server/mcp/tools/local-seo-shared";
+import {
+  NAME_NOT_SUPPORTED,
+  resolveBusinessIdentifier,
+} from "@/server/mcp/tools/local-seo-shared";
 import { formatVisitDate } from "@/server/mcp/tools/place-details";
+import { getIsoCountryCode } from "@/shared/keyword-locations";
 import { safeHostname } from "@/shared/safe-url";
 
 // get_business_profile, get_business_reviews and get_business_updates on a
@@ -30,6 +39,7 @@ import { safeHostname } from "@/shared/safe-url";
 // every review, so the star breakdown, the photo count and the posts. Any
 // other business is read live from Google Places Place Details, which has no
 // star breakdown, claim status, photo count or posts, and at most 5 reviews.
+// With TREG_API_KEY its posts and newest reviews come through treg instead.
 // Rows keep DataForSEO's field names, with null where Google has no value, so
 // local-seo-tools renders them as it renders DataForSEO's.
 
@@ -38,9 +48,6 @@ type IdentifierArgs = { businessName?: string; cid?: string; placeId?: string };
 type LocaleContext = {
   project: { locationCode: number; languageCode: string };
 };
-
-const NAME_NOT_SUPPORTED =
-  "Without DataForSEO this server looks businesses up by placeId or cid, not businessName: list_google_business_profile_locations gives your own locations' place IDs, and search_local_businesses or get_local_serp_results rows give other businesses' place_id.";
 
 const TASK_ID_NOT_SUPPORTED =
   "taskId resumes a DataForSEO task, and this server reads Google directly: call again without taskId.";
@@ -265,6 +272,7 @@ export async function readGoogleBusinessReviews(
     throw new AppError("VALIDATION_ERROR", TASK_ID_NOT_SUPPORTED);
   const place = placeIdentifier(args);
   const sortBy = args.sortBy ?? "newest";
+  const depth = args.depth ?? 20;
   const otherSourcesNote = args.includeOtherSources
     ? [
         "includeOtherSources does not apply: Google's APIs return Google reviews only.",
@@ -280,7 +288,7 @@ export async function readGoogleBusinessReviews(
         location: location.location,
         projectDomain: null,
         orderBy: REVIEW_ORDER[sortBy],
-        limit: args.depth ?? 20,
+        limit: depth,
         unansweredOnly: false,
       }),
     }),
@@ -326,6 +334,7 @@ export async function readGoogleBusinessReviews(
     why,
   );
   const fields = placesResponseFields(details.budget, [details.place]);
+  const treg = await readTregReviews(details.place.id, { sortBy, depth });
   const reviews = (details.place.reviews ?? []).map((review, index) => ({
     rank_absolute: index + 1,
     time_ago: review.relativePublishTimeDescription ?? null,
@@ -346,7 +355,7 @@ export async function readGoogleBusinessReviews(
       `${review.rank_absolute}. ${formatMcpCell(review.profile_name)} (${formatMcpCell(review.profile_url)}, avatar ${formatMcpCell(review.profile_image_url)}), review on Google Maps: ${formatMcpCell(review.review_url)}${review.visit_date ? `, visited ${review.visit_date}` : ""}`,
   );
   return {
-    reviews,
+    reviews: treg.reviews ?? reviews,
     totals: {
       title: details.place.displayName?.text ?? null,
       reviews_count: details.place.userRatingCount ?? null,
@@ -357,12 +366,13 @@ export async function readGoogleBusinessReviews(
       cid: cidFromMapsUri(details.place.googleMapsUri),
       place_id: details.place.id,
     },
-    ownerReplies: false,
+    ownerReplies: treg.reviews !== null,
     notes: [
       ...publicListingNote(why),
-      PLACES_REVIEWS_NOTE,
+      ...treg.notes,
+      ...(treg.reviews ? [] : [PLACES_REVIEWS_NOTE]),
       ...otherSourcesNote,
-      ...(credits.length > 0
+      ...(!treg.reviews && credits.length > 0
         ? [
             "When you show or quote a review, credit its author and Google Maps:",
             ...credits,
@@ -370,28 +380,45 @@ export async function readGoogleBusinessReviews(
         : []),
       ...placesNotes(fields, PLACES_SOURCE_NOTE),
     ],
-    fields,
+    fields: { ...fields, ...treg.fields },
   };
 }
 
 export async function readGoogleBusinessUpdates(
-  args: IdentifierArgs & { projectId: string; depth?: number; taskId?: string },
+  args: IdentifierArgs & {
+    projectId: string;
+    languageCode?: string;
+    depth?: number;
+    taskId?: string;
+  },
+  context: LocaleContext,
 ) {
   if (args.taskId)
     throw new AppError("VALIDATION_ERROR", TASK_ID_NOT_SUPPORTED);
   const place = placeIdentifier(args);
+  const depth = args.depth ?? 10;
   const { own, why } = await readOwnListing(args.projectId, place, (location) =>
     GbpOwnListingService.getPosts({
       projectId: args.projectId,
       location: location.location,
-      max: args.depth ?? 10,
+      max: depth,
     }),
   );
   if (!own) {
-    throw new AppError(
-      "VALIDATION_ERROR",
-      `${why ?? "That business is not a location of the project's connected Business Profile account"}. Without DataForSEO, get_business_updates reads only your own listings, through Business Profile: Google has no API for another business's posts, so open its Google Maps listing to see them.`,
-    );
+    const apiKey = await getTregKey();
+    if (!apiKey) {
+      throw new AppError(
+        "VALIDATION_ERROR",
+        `${why ?? "That business is not a location of the project's connected Business Profile account"}. Google has no API for another business's posts, so without DataForSEO get_business_updates reads them only on a server with TREG_API_KEY (see docs/SELF_HOSTING_GOOGLE_APIS.md). Open its Google Maps listing to see them.`,
+      );
+    }
+    const others = await readTregUpdates(apiKey, {
+      placeId: place.placeId,
+      languageCode: args.languageCode ?? context.project.languageCode,
+      countryCode: getIsoCountryCode(context.project.locationCode),
+      limit: depth,
+    });
+    return { ...others, notes: [...publicListingNote(why), ...others.notes] };
   }
   return {
     updates: own.posts.map((post, index) => ({

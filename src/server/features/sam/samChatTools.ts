@@ -257,18 +257,21 @@ export function waitingAuditStatusTool(
 
 // SAM persists every tool result in its chat history, and Google's terms
 // restrict storing Places content. So the local tools that switch to Google
-// Places refuse in SAM; external MCP clients and the DataForSEO path are
-// unaffected.
-function refuseOnPlaces(base: Tool): Tool {
+// Places refuse in SAM, as does one that reads Google Maps through treg
+// (`orOn`); external MCP clients and the DataForSEO path are unaffected.
+function refuseOnPlaces(base: Tool, orOn?: "TREG_API_KEY"): Tool {
   const baseExecute = base.execute;
   if (!baseExecute) return base;
   return {
     ...base,
     execute: async (args, options) => {
-      if (await getGoogleFallbackKey("GOOGLE_PLACES_API_KEY")) {
+      if (
+        (await getGoogleFallbackKey("GOOGLE_PLACES_API_KEY")) ||
+        (orOn && (await getGoogleFallbackKey(orOn)))
+      ) {
         return {
           error:
-            "Google Places results can't be used in SAM because its chat history is saved. Use an MCP client, or use DataForSEO for every feature (DATAFORSEO_API_KEY without DATAFORSEO_SCOPE).",
+            "Google Maps results can't be used in SAM because its chat history is saved. Use an MCP client, or use DataForSEO for every feature (DATAFORSEO_API_KEY without DATAFORSEO_SCOPE).",
         };
       }
       const result: unknown = await baseExecute(args, options);
@@ -450,7 +453,10 @@ export function buildSamMcpTools(
     get_google_business_questions: adaptTool(getGoogleBusinessQuestionsTool),
     get_business_profile: refuseOnPlaces(adaptTool(getBusinessProfileTool)),
     get_business_reviews: refuseOnPlaces(adaptTool(getBusinessReviewsTool)),
-    get_business_updates: refuseOnPlaces(adaptTool(getBusinessUpdatesTool)),
+    get_business_updates: refuseOnPlaces(
+      adaptTool(getBusinessUpdatesTool),
+      "TREG_API_KEY",
+    ),
     list_business_categories: adaptTool(listBusinessCategoriesTool),
     get_local_rank_grid: refuseOnPlaces(adaptTool(getLocalRankGridTool)),
     get_keyword_metrics: adaptTool(getKeywordMetricsTool),

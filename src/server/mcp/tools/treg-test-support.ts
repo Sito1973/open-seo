@@ -23,6 +23,7 @@ export function setUpTregInstall(mocks: {
   mocks.getProjectForOrganization.mockResolvedValue({
     id: "project_1",
     locationCode: 2170,
+    languageCode: "es",
   });
   // A reservation adds the ceiling to the month's spend, and the correction
   // answers with what the month stands at afterwards.
