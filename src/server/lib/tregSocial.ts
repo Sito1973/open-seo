@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AppError } from "@/server/lib/errors";
+import { instagramProfileUrl } from "@/server/lib/socialHandles";
 import { callTreg } from "@/server/lib/treg";
 import {
   count,
@@ -12,44 +12,10 @@ import {
 
 // Competitors' Instagram profiles and Meta ads from treg's catalog, each read
 // into the fields its MCP tool returns; tregSocialPosts.ts reads TikTok,
-// Facebook and reel plays. The three treg.* tools are routed: treg picks a provider
-// and answers {output, raw}. `output` is treg's own contract, the same from
-// every provider, so only it is read. The Meta Ad Library tool answers in its
-// provider's own format.
-
-const RESERVED_INSTAGRAM_PATHS = new Set([
-  "p",
-  "reel",
-  "reels",
-  "explore",
-  "stories",
-  "tv",
-]);
-
-/**
- * An Instagram handle from "handle", "@handle" or a profile URL. Handles are
- * 1-30 letters, digits, dots and underscores, and never case-sensitive.
- */
-export function parseInstagramUsername(input: string): string {
-  const trimmed = input.trim();
-  const fromUrl = /^(?:https?:\/\/)?(?:www\.)?instagram\.com\/([^/?#]+)/i.exec(
-    trimmed,
-  )?.[1];
-  const username = (fromUrl ?? trimmed).replace(/^@/, "").toLowerCase();
-  if (
-    !/^[a-z0-9._]{1,30}$/.test(username) ||
-    (fromUrl && RESERVED_INSTAGRAM_PATHS.has(username))
-  ) {
-    throw new AppError(
-      "VALIDATION_ERROR",
-      `"${trimmed.slice(0, 80)}" is not an Instagram handle. Pass the handle (bandidos_restaurante), with or without @, or the profile URL. search_instagram_accounts finds a business's handle.`,
-    );
-  }
-  return username;
-}
-
-const profileUrl = (username: string) =>
-  `https://www.instagram.com/${username}/`;
+// Facebook and reel plays. The three treg.* tools are routed: treg picks a
+// provider and answers {output, raw}. `output` is treg's own contract, the
+// same from every provider, so only it is read. The Meta Ad Library tool
+// answers in its provider's own format.
 
 const profileSchema = z.object({
   output: z.object({
@@ -79,7 +45,7 @@ export async function fetchInstagramProfile(apiKey: string, username: string) {
     profile: found.username
       ? {
           username: found.username,
-          url: profileUrl(found.username),
+          url: instagramProfileUrl(found.username),
           userId: found.user_id,
           fullName: found.full_name,
           followers: found.followers,
@@ -181,7 +147,7 @@ export async function searchInstagramAccounts(apiKey: string, query: string) {
         ? [
             {
               username: user.username,
-              url: user.url ?? profileUrl(user.username),
+              url: user.url ?? instagramProfileUrl(user.username),
               fullName: user.full_name,
               // Rows found on directory pages carry no counts.
               followers: user.follower_count,

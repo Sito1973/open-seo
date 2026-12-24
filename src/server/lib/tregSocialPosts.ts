@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AppError } from "@/server/lib/errors";
+import { facebookPageUrl } from "@/server/lib/socialHandles";
 import { callTreg } from "@/server/lib/treg";
 import {
   count,
@@ -16,77 +16,6 @@ import {
 /** The most videos, or posts, one call to each tool returns. */
 export const MAX_TIKTOK_VIDEOS = 100;
 export const MAX_FACEBOOK_POSTS = 20;
-
-/**
- * A TikTok handle from "handle", "@handle" or a profile URL. Handles are 2-24
- * letters, digits, dots and underscores, and never case-sensitive.
- */
-export function parseTiktokUsername(input: string): string {
-  const trimmed = input.trim();
-  const fromUrl =
-    /^(?:https?:\/\/)?(?:www\.|m\.)?tiktok\.com\/@([^/?#]+)/i.exec(
-      trimmed,
-    )?.[1];
-  const username = (fromUrl ?? trimmed).replace(/^@/, "").toLowerCase();
-  if (!/^[a-z0-9._]{2,24}$/.test(username)) {
-    throw new AppError(
-      "VALIDATION_ERROR",
-      `"${trimmed.slice(0, 80)}" is not a TikTok handle. Pass the handle (example.restaurant), with or without @, or the profile URL (https://www.tiktok.com/@example.restaurant).`,
-    );
-  }
-  return username;
-}
-
-// First path segments that are Facebook sections, not a page's own name.
-const RESERVED_FACEBOOK_PATHS = new Set([
-  "events",
-  "groups",
-  "marketplace",
-  "photo",
-  "photos",
-  "reel",
-  "share",
-  "story.php",
-  "watch",
-]);
-
-/**
- * A Facebook page's name in its address, or its numeric id when it has none,
- * from "name", "@name", the id or a page URL
- * (facebook.com/name, /profile.php?id=123, /people/Name/123, /pages/Name/123).
- */
-export function parseFacebookPage(input: string): string {
-  const trimmed = input.trim();
-  const path = /^(?:https?:\/\/)?(?:[\w-]+\.)?facebook\.com\/(.+)$/i.exec(
-    trimmed,
-  )?.[1];
-  const [first, ...rest] = (path ?? trimmed).split(/[/?#]/);
-  const id =
-    /[?&]id=(\d+)/.exec(path ?? "")?.[1] ??
-    (first === "people" || first === "pages" || first === "p"
-      ? /(\d{6,})$/.exec(rest.filter(Boolean).slice(0, 2).join("-"))?.[1]
-      : undefined);
-  const page = id ?? first.replace(/^@/, "").toLowerCase();
-  if (
-    !/^[a-z0-9.-]{2,75}$/.test(page) ||
-    page === "profile.php" ||
-    RESERVED_FACEBOOK_PATHS.has(page)
-  ) {
-    throw new AppError(
-      "VALIDATION_ERROR",
-      `"${trimmed.slice(0, 80)}" is not a Facebook page. Pass the page's URL (https://www.facebook.com/example.restaurant), the name in that URL, or its numeric id. A share link does not say which page it is: open it and copy the page's own address.`,
-    );
-  }
-  return page;
-}
-
-export const tiktokProfileUrl = (username: string) =>
-  `https://www.tiktok.com/@${username}`;
-
-export const facebookPageUrl = (page: string) =>
-  /^\d+$/.test(page)
-    ? `https://www.facebook.com/profile.php?id=${page}`
-    : `https://www.facebook.com/${page}`;
 
 const tiktokSchema = recipeAnswer(
   z.object({

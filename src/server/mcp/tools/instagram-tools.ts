@@ -1,9 +1,9 @@
 import { omit } from "remeda";
 import { z } from "zod";
+import { parseInstagramUsername } from "@/server/lib/socialHandles";
 import {
   fetchInstagramPosts,
   fetchInstagramProfile,
-  parseInstagramUsername,
   searchInstagramAccounts,
 } from "@/server/lib/tregSocial";
 import { buildProjectMeta } from "@/server/mcp/context";
