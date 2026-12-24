@@ -122,7 +122,7 @@ const onDay = (day: number, value?: string) => ({
   value,
 });
 
-it("reads a value Google leaves out as zero on a finished day and as no data yet on the last ones", async () => {
+it("reads a value Google leaves out as zero on a finished day and as unknown on the last ones", async () => {
   vi.setSystemTime("2026-12-10T15:00:00Z");
   // Google leaves out the value alone, or the whole day.
   google({
@@ -166,7 +166,7 @@ it("reads a value Google leaves out as zero on a finished day and as no data yet
     incompleteDates: ["2026-12-07", "2026-12-08"],
   });
   expect(textContent(result)).toContain(
-    "No data yet for some values on 2026-12-07, 2026-12-08",
+    "Google sent no number for some values on 2026-12-07, 2026-12-08",
   );
 });
 

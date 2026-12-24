@@ -96,6 +96,19 @@ Analytics card, open the property list, click **Add Google account**, choose
 the same account and approve the new permission. Then cancel: the project
 keeps its property.
 
+### Count any event
+
+`get_google_analytics_events` counts any event your site sends, marked as a
+key event or not, for example `generate_lead` when the site accepts a
+reservation. It works on past dates too, because it does not depend on the
+mark, and a read-only connection is enough.
+
+- It returns the event count and users of every event, or of one `eventName`.
+- It can split them by date, default channel group or landing page. A date
+  without the event has no row.
+- It counts all channels unless you ask for Organic Search only.
+- Do not add up users across rows: the same person can be in several.
+
 ## Troubleshooting
 
 **`redirect_uri_mismatch`** — make sure the registered URI exactly matches the

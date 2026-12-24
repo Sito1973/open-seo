@@ -1,5 +1,6 @@
 import { AppError } from "@/server/lib/errors";
 import { facebookPageUrl } from "@/server/lib/socialHandles";
+import { MAX_PINNED } from "@/server/lib/socialPosts";
 import { getTregKey } from "@/server/lib/treg";
 import {
   fetchInstagramPosts,
@@ -23,9 +24,6 @@ const ACCOUNTS_PER_TICK = 5;
 // whole tick 150 seconds, and one account can take over a minute.
 const TICK_DEADLINE_MS = 60_000;
 const MAX_TEXT_LENGTH = 500;
-// Instagram and TikTok list up to three pinned posts before the latest ones,
-// Facebook one.
-const MAX_PINNED_POSTS = 3;
 
 type ListedPost = {
   id: string | null;
@@ -230,7 +228,7 @@ function postsToSave(listed: ListedPost[]) {
   const oldest = posts.at(-1)?.publishedAt;
   return posts.filter(
     (post, index) =>
-      index >= MAX_PINNED_POSTS ||
+      index >= MAX_PINNED ||
       !oldest ||
       !post.publishedAt ||
       post.publishedAt >= oldest,

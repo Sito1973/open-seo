@@ -77,8 +77,8 @@ export function parseTregMonthlyBudgetUsd(
 }
 
 // The startup check for treg, which hosted never reads. A bad budget only
-// warns: the social network and Meta ad tools then send nothing, and the rest
-// of the app does not depend on them.
+// warns: everything that reads through treg then sends nothing, and the rest of
+// the app does not depend on it.
 export function tregSetupChecks(env: Record<string, string | undefined>) {
   if (env.AUTH_MODE?.trim() === "hosted") return [];
   const key = "treg" as const;
@@ -89,7 +89,7 @@ export function tregSetupChecks(env: Record<string, string | undefined>) {
         name: "Social networks and Meta ads",
         level: "info" as const,
         message:
-          "TREG_API_KEY not set (optional) — the MCP tools that read competitors' social networks and Meta ads are off. A treg (treg.to) key turns them on, under a monthly budget in US dollars. See docs/SELF_HOSTING_GOOGLE_APIS.md.",
+          "TREG_API_KEY not set (optional) — the MCP tools that read competitors' social networks and Meta ads are off, and without DataForSEO so are the Google posts and newest reviews of other businesses. A treg (treg.to) key turns them on, under a monthly budget in US dollars. See docs/SELF_HOSTING_GOOGLE_APIS.md.",
       },
     ];
   }
@@ -100,7 +100,7 @@ export function tregSetupChecks(env: Record<string, string | undefined>) {
           key,
           name: "TREG_MONTHLY_BUDGET_USD",
           level: "warn" as const,
-          message: `Must be an amount in US dollars above 0 and up to 1,000, such as 2 or 2.50, or unset for the default of ${formatUsd(DEFAULT_TREG_MONTHLY_BUDGET_USD)}. The social network and Meta ad tools send nothing until it is fixed.`,
+          message: `Must be an amount in US dollars above 0 and up to 1,000, such as 2 or 2.50, or unset for the default of ${formatUsd(DEFAULT_TREG_MONTHLY_BUDGET_USD)}. Nothing is read through treg until it is fixed.`,
         }
       : {
           key,

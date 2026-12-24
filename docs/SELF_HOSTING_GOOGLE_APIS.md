@@ -36,6 +36,18 @@ from this guide that covers it, or has no source on this server:
   skip it. The descriptions follow the keys set when the request arrives; the
   tools stay listed. Only Google Business Q&A is left out, since Google
   retired it.
+- Nothing asks you to approve a charge in credits, because nothing here bills
+  them. Three parameters still take a maximum. On this server the first two
+  only limit how much a call may send:
+
+| Parameter                                                           | What to pass                                                                           | What it limits                                                                               |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `maxCostCredits` in `run_rank_tracker`                              | `costCredits` from `estimate_rank_tracker_cost`                                        | The size of the check (keywords, devices and depth), and so its Bright Data requests         |
+| `maxEstimatedScheduledCheckCredits` in `add_rank_tracking_keywords` | `scheduledEstimate.costCredits` from the same estimate, made with `additionalKeywords` | The size of each scheduled check once the keywords are added                                 |
+| `maxCostUsd` in `run_ai_visibility_check`                           | `0`                                                                                    | Nothing: a check costs $0, and the monthly SerpApi and Bright Data budgets are what limit it |
+
+Where rank checks run on Bright Data, `estimate_rank_tracker_cost` returns $0
+and the range of requests a check sends.
 
 ### Data sources page
 
@@ -43,18 +55,18 @@ from this guide that covers it, or has no source on this server:
 every section DataForSEO used to serve, with the source that serves it on this
 server and its state:
 
-| State       | Meaning                                                                      |
-| ----------- | ---------------------------------------------------------------------------- |
-| Ready       | A stand-in serves the section.                                               |
-| Partial     | A stand-in serves part of it, such as your own sites only, or estimates.     |
-| Needs setup | A stand-in exists, but this server has not set its key; the page says which. |
-| No source   | Nothing replaces DataForSEO there yet, such as Prompt Explorer.              |
+| State       | Meaning                                                                                                                |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Ready       | A stand-in serves the section.                                                                                         |
+| Partial     | A stand-in serves part of it, such as your own sites only, or estimates.                                               |
+| Needs setup | A stand-in exists, but this server has not set its key, or you have not connected Google Ads yet; the page says which. |
+| No source   | Nothing replaces DataForSEO there yet, such as Prompt Explorer.                                                        |
 
 Below the sections, a meter per provider shows how much of each monthly
 budget this server has used: Bright Data requests (and the share difficulty
 estimates may take), SerpApi searches, each Google Places SKU, Google
 autocomplete lookups (with the pause after Google refuses one), Open PageRank
-domains, [treg](#treg-competitors-instagram-and-meta-ads) spend in US dollars
+domains, [treg](#treg-competitors-social-networks-and-meta-ads) spend in US dollars
 and, with `DATAFORSEO_SCOPE=backlinks`, DataForSEO backlinks requests. The
 meters read the same counters the budgets stop at.
 
@@ -70,6 +82,16 @@ The same map drives the rest of the app:
   sections have no source and which need setup (their saved data stays
   readable), and `whoami` lists each section's source and state and the
   budgets used this month.
+
+Keyword research is the one section whose state depends on who is signed in,
+because each user connects their own Google Ads account. With the
+`GOOGLE_ADS_*` variables set, it says **Needs setup** until you connect yours
+under **Settings → Integrations**, and **Ready** afterwards. `whoami` answers
+the same for the user the assistant is connected as, and prints the next step
+of every section that needs setup. **Ready** does not mean that Google has
+approved Basic access: until it does, the Keyword Planner answers nothing and
+keyword research lists your Search Console queries instead (see
+[Access level](#access-level)).
 
 Hosted OpenSEO and installs with DataForSEO for every feature show none of
 this: DataForSEO serves every section there.
@@ -344,7 +366,10 @@ take a `placeId` or `cid` here, not a business name:
   additional categories, so they come back as null. Its reviews are Google's 5
   most relevant, without owner replies, so `sortBy` and `depth` do not apply.
   Google has no API for another business's posts, so `get_business_updates`
-  refuses it.
+  refuses it. With `TREG_API_KEY`, both tools read more of a competitor: see
+  [Competitors' Google posts and reviews](#competitors-google-posts-and-reviews).
+  A `cid` finds your own locations only: any other business needs its
+  `placeId`.
 
 `get_google_business_questions` is not listed. Google retired the Business
 Profile Q&A API on November 3, 2025, and OpenSEO reads Q&A only through
@@ -553,6 +578,15 @@ Each request fetches one Google results page with about 10 organic results:
 A request takes 20 to 50 seconds. A rank check sends its keywords in batches
 of 10, both devices at once, so 20 keywords on both devices take a few minutes.
 
+Some requests fail on Bright Data's side, for example with "timeout 30000ms
+exceeded". Waiting longer does not help, but asking again often does, so a
+rank check tries each keyword and device that failed once more, after all its
+batches. That covers timeouts, rate limits and pages that came back without
+organic results. A keyword that works the second time counts like any other;
+one that fails twice is listed as "Not checked" in the run's message. A
+used-up monthly budget or a refused key is never tried again. The SERP tools
+and Google AI Overviews checks do not retry on their own.
+
 OpenSEO does not ask for AI Overviews. Bright Data can request them
 (`brd_ai_overview`), but on the tested zone those requests failed with "No
 ready cookies". The `ai_overview` SERP feature appears only when Google shows
@@ -575,11 +609,19 @@ A scheduled rank check first looks for a saved first page of the same search
 is on it, the check sends no request; if not, it sends requests only for
 pages 2 onward. So when two of your sites track "hamburguesas pereira" on
 mobile in the same city and their weekly checks run within 3 days of each
-other, the second check reuses the first one's page. A saved page without
-organic results (a page layout Bright Data could not read) is never reused.
-The check's date is the day it ran, even when its page 1 is up to 3 days
-older. A manual check ("Check rankings" or `run_rank_tracker`) always
-fetches live, and saves the page it gets.
+other, the second check reuses the first one's page. The check's date is the
+day it ran, even when its page 1 is up to 3 days older. A manual check ("Check
+rankings" or `run_rank_tracker`) always fetches live, and saves the page it
+gets.
+
+A first page without organic results is one Bright Data could not read. It is
+not saved, and the keyword fails with "Bright Data could not read the Google
+results page" instead of showing as not ranking. Pages that older versions
+saved with Google's own redirect links (`google.com/goto`) do not say which
+sites rank, so they are never reused and those keywords are searched live
+again. After updating from such a version, expect more requests than usual:
+for up to 3 days from scheduled checks, and for up to 14 from
+`find_serp_competitors` and difficulty estimates.
 
 `find_serp_competitors` reads the latest saved first page of each keyword
 from the last 14 days, in the same market and from either device, before it
@@ -600,7 +642,9 @@ by domain, and local pack listings by their website. A listing that links to
 a social or delivery profile (Instagram, Facebook, Linktree, WhatsApp, Rappi),
 to Google, or to no site is listed by its business name instead. Each
 competitor gets its keyword count, its organic position per keyword (average
-and median) and its local pack position per keyword.
+and median) and its local pack position per keyword. An organic result that
+points to Google itself, or whose site Bright Data could not tell, is not
+counted as a competitor.
 
 Visibility and traffic are OpenSEO estimates, not Google data. They come from
 one click-through-rate curve by position (27.6% at #1 down to 2.4% at #10),
@@ -631,7 +675,10 @@ OpenSEO counts each request before sending it, and the budget resets on the
 nothing more is sent until next month. A rank check that runs out partway
 saves the keywords it finished and reports the rest as not checked. Bright
 Data does not bill failed requests, but OpenSEO still counts them, so its
-counter can run ahead of Bright Data's.
+counter can run ahead of Bright Data's. The second try of a failed keyword
+counts too, and the request numbers the app shows for a check do not include
+it. While Bright Data is down, a rank check can use up to twice the requests
+shown for it.
 
 For scale: four sites with 25 keywords each, checked weekly on both devices at
 depth 10, send about 870 requests a month when every domain ranks on page 1.
@@ -690,7 +737,8 @@ and scheduled checks both collect live: Bright Data has no cheaper queue.
   Data returned it without its text: the answer keeps the pages it cites and
   a note saying why, shows as "Answer without text", and is left out of
   visibility rates. Neither is ever counted as an answer that leaves your
-  brand out.
+  brand out. A page with neither an AI Overview nor organic results could not
+  be read, so that answer is marked as failed, not as no answer.
 - **Cost:** answers cost $0. Each one uses a request from the
   [4,500-request budget](#built-in-monthly-budget-1), which rank tracking and
   the SERP tools also use. Estimates show the requests a check uses, the most
@@ -748,6 +796,14 @@ Analysis card keeps its results for 12 hours. The searches of project setup,
 prompt suggestions, Prompt Research and related keywords share one cache of
 Google's candidates per search (query, market and device) for 7 days, so the
 same page is bought once for all of them.
+
+### Checks interrupted by a restart
+
+Restarting or updating the container stops a rank check or AI visibility check
+that is running, and it does not continue afterwards. Its tracker accepts no
+new check until 12 hours after the interrupted one started. The next check
+after that, manual or scheduled, marks the old one as failed and runs. Restart
+while no check is running to avoid the wait.
 
 ## Keyword difficulty estimates: Bright Data and Open PageRank
 
@@ -999,7 +1055,10 @@ uses the grant of the user who runs it. **Disconnect** deletes the stored
 grant; you can also remove OpenSEO's access in your Google account's security
 settings. Hosted OpenSEO never offers this connection. With
 `DATAFORSEO_API_KEY` set, the card appears only while you still have a grant
-to disconnect.
+to disconnect. Until you connect it, the
+[Data sources page](#data-sources-page) and `whoami` show keyword research as
+**Needs setup** for you, even if another user of the same server has connected
+theirs.
 
 ### CPC in US dollars
 
@@ -1115,9 +1174,14 @@ nothing.
   Search Console runs 2 to 3 days behind. The location picker does not change
   them.
 - Traffic is real clicks. Keywords are the queries Search Console lists, each
-  with its average position weighted by impressions and the page that had the
-  most impressions. Search Console leaves out rare (anonymized) queries, so
-  the keyword count is a minimum; page clicks include those queries.
+  with the clicks, impressions and average position Search Console shows for
+  that query, and the page that had the most impressions for it. A search that
+  shows several of your pages counts once. Those numbers cover the whole
+  property: when the scope is narrower and a query also shows pages outside
+  it, impressions and position are those of its best page in the scope, and
+  clicks are those of all its pages there. Search Console leaves out rare
+  (anonymized) queries, so the keyword count is a minimum; page clicks include
+  those queries.
 - Volume, CPC and difficulty come from the keyword metrics the project already
   stored for the country, for example from keyword research on the Keyword
   Planner. Otherwise they stay empty. Backlinks and referring domains stay
@@ -1139,8 +1203,8 @@ Console under the project's **Settings → Integrations**.
 
 ### Limits and caching
 
-A site's report is two Search Console requests, one of queries by page and
-one of pages, of up to 25,000 rows each. OpenSEO keeps the report for 12 hours,
+A site's report is three Search Console requests: one of queries, one of
+queries by page and one of pages, of up to 25,000 rows each. OpenSEO keeps the report for 12 hours,
 so every tab, scope and filter on the same site reads that copy. Search
 Console's quota is far above this.
 
@@ -1195,19 +1259,57 @@ and removes the key from any error it reports.
   The answer page shows this on each citation, and `get_ai_visibility_answer`
   returns it as `placement` (`inline` or `reference`) and `inlineOrder`. When
   the answer text links no page at all, placement is not recorded.
+- **Website or Google listing.** Google AI Mode links most local businesses
+  through their Google listing, not their website. Each brand therefore has
+  two separate results: _Cited_ when the answer links a page on its website,
+  and _Google listing_ when it links the listing (`cited` and `listingCited`
+  over MCP). Read both before concluding that Google never cites you.
+- **Whose listing it is.** The link holds no name, so OpenSEO goes by the
+  listing's title, which must be the brand's name. Case, accents, punctuation
+  and "&" against "and" or "y" make no difference, and text after a separator
+  is left out: "El Asador | Steakhouse" is El Asador, "El Asador Centro" is
+  not. Name the project and its competitors as Google lists them. A new name
+  counts from the next check. Two businesses with the same name cannot be told
+  apart.
+- **Past checks.** Listings are read from the sources already saved, so checks
+  made before this version show them too.
+- **Sources by domain.** `www.google.com` holds every business's listing, so a
+  domain can have up to three rows: your own pages, your competitors' and
+  everyone else's.
 
 A search where Google shows no AI Mode answer counts as no answer, as for AI
 Overviews, and is left out of visibility rates.
 
+### Competitors without a website
+
+A business whose only page is a social profile can be a competitor too. Enter
+the profile where the website goes, on the project's Context page or with
+`update_project_context`:
+
+- `instagram.com/elasador`
+- `facebook.com/elasador`, or the page's number
+- `tiktok.com/@elasador`
+
+A full link works and is saved in that form. Only links to that profile, or to
+a post under its address, count as the competitor's citations; the rest of the
+network does not. Give the competitor its name as well: mentions and Google
+listings are matched by it.
+
+The network alone (`instagram.com`) is refused, because it does not say which
+business it is. A competitor saved that way before this version is no longer
+counted as cited in new checks: remove it and add its profile instead.
+
 ### Built-in monthly budget
 
-| What OpenSEO sends                                 | SerpApi free plan              | OpenSEO budget                    |
-| -------------------------------------------------- | ------------------------------ | --------------------------------- |
-| One search per prompt in each Google AI Mode check | 250 per month, at most 50/hour | 240 per month, at most 50 a check |
+| What OpenSEO sends                                                 | SerpApi free plan              | OpenSEO budget                                         |
+| ------------------------------------------------------------------ | ------------------------------ | ------------------------------------------------------ |
+| One search per prompt in each Google AI Mode check                 | 250 per month, at most 50/hour | 240 per month, at most 50 a check                      |
+| One search per `get_search_trends` call, two with related searches | 250 per month, at most 50/hour | The same 240; stops when the month's total reaches 140 |
 
 Answers cost $0, so cost estimates show $0 along with the searches a check
 uses, the most the schedules can use in one month, and the searches left this
-month. Every tracker on the install shares the 240 searches: the monthly
+month. Every tracker on the install shares the 240 searches, and so do
+[search trends](#search-trends): the monthly
 figure adds the schedule you are saving to every other enabled Google AI Mode
 tracker, in any project. OpenSEO counts each search before sending it, failed
 searches included, and the budget resets on the 1st of each month, UTC. There
@@ -1237,6 +1339,51 @@ database, so do not put the same SerpApi account on a second install. SerpApi's
 plan month starts on the date you signed up, not on the 1st; the check of
 SerpApi's own counts before each check covers that difference. Searches made
 by other tools with the same key count against both of SerpApi's limits.
+
+### Search trends
+
+The `get_search_trends` MCP tool shows whether people search for something
+more or less than before, from Google Trends through
+[SerpApi's Google Trends API](https://serpapi.com/google-trends-api). It needs
+only `SERPAPI_API_KEY`.
+
+- **Terms:** 1 to 5 in one call, on one shared scale. Google counts singular,
+  plural and spelling variants apart. Join them with `+`, such as
+  `restaurante + restaurantes`, to measure them as one term.
+- **Region:** the project's country, or an ISO 3166-2 region such as `CO-RIS`
+  (Risaralda, Colombia). There is no city level.
+- **Period:** the past 30 or 90 days, with one point per day, or 12 months (the
+  default) or 5 years, with one point per week. Only 5 years reaches far enough
+  to compare with a year before. Days and weeks are in UTC.
+- **Related searches:** for a single term, the searches that grew most and the
+  most searched ones, for one more search.
+
+For each term the answer gives the average, the last 4 weeks (7 days in the
+short periods) against the ones before, the same weeks a year before with 5
+years, the latest finished point, the peak with its date, and the whole series.
+Points Google is still counting are marked partial and left out of every
+figure, so an unfinished week does not read as a fall.
+
+**The values are not numbers of searches.** They go from 0 to 100 within one
+question, where 100 is its highest point. Do not compare the values of two
+calls: ask for both terms in one call. For search volumes, use the Keyword
+Planner.
+
+A small region often returns mostly zeros, because Google shows 0 for few
+searches. When at least half of a term's points are 0, the tool says there is
+too little data and gives no figures. Try the whole country, a broader term, or
+one term per call.
+
+Each call is one SerpApi search, two with related searches, counted in the same
+240 a month as Google AI Mode checks. Search trends stop once the month's total
+reaches 140, whatever used them, so at least 100 searches stay for the checks.
+Past that the tool fails with `MONTHLY_BUDGET_EXHAUSTED` and sends nothing.
+There is no setting to change it. If your Google AI Mode schedules need more
+than 100 searches a month, search trends can leave them short.
+
+OpenSEO stores nothing from Google Trends: each call reads it again. SerpApi
+serves a repeat of the same question within an hour from its cache, and OpenSEO
+counts it anyway.
 
 ### 1) Create a SerpApi account
 
@@ -1294,36 +1441,127 @@ Ahrefs" wherever the ratings show, so the tables show it under the rows, and
 Ahrefs can withdraw the license. `/api/health` reports whether the key is set
 under `ahrefs`.
 
-## treg: competitors' Instagram and Meta ads
+## treg: competitors' social networks and Meta ads
 
-OpenSEO has no source of its own for a competitor's Instagram account or for
-the ads a business runs on Facebook and Instagram. Outside the EU and the UK,
-Meta's official Ad Library API lists only political and social-issue ads. With
-`TREG_API_KEY` set, four MCP tools read both live through
-[treg](https://treg.to), a paid service that resells other providers' data one
-call at a time from a prepaid balance. treg is not a Google API and has no
-free tier, so OpenSEO limits what a call and a month can cost.
+OpenSEO has no source of its own for what a competitor publishes on Instagram,
+TikTok and Facebook, or for the ads a business runs on Facebook and Instagram.
+Outside the EU and the UK, Meta's official Ad Library API lists only political
+and social-issue ads. With `TREG_API_KEY` set, six MCP tools read them live
+through [treg](https://treg.to), a paid service that resells other providers'
+data one call at a time from a prepaid balance. treg is not a Google API and
+has no free tier, so OpenSEO limits what a call and a month can cost.
 
 The tools work with or without DataForSEO, on self-hosted installs only, and
 only over MCP: the app has no page for them.
 
-| MCP tool                    | What it reads                                                                                 | Typical cost                              |
-| --------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| `search_instagram_accounts` | Accounts whose name or bio match a business name, to find a competitor's handle               | About $0.002, also when nothing matches   |
-| `get_instagram_profile`     | Followers, following, number of posts, verified and private flags, full name and bio          | About $0.001                              |
-| `get_instagram_posts`       | The 12 most recent posts: caption, type, likes, comments, date and link                       | About $0.001                              |
-| `get_meta_ad_library_ads`   | The ads a Facebook page runs now in a country: text, call to action, link, date and platforms | About $0.002, and $0 when it finds no ads |
+| MCP tool                    | What it reads                                                                                                                       | Typical cost                                   |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `search_instagram_accounts` | Accounts whose name or bio match a business name, to find a competitor's handle                                                     | About $0.002, also when nothing matches        |
+| `get_instagram_profile`     | Followers, following, number of posts, verified and private flags, full name and bio                                                | About $0.001                                   |
+| `get_instagram_posts`       | The 12 most recent posts: caption, type, likes, comments, date and link, and the plays of the reels                                 | About $0.002, or $0.001 without the plays      |
+| `get_tiktok_videos`         | An account's most recent videos (20, or up to 100 with `limit`): text, plays, likes, comments, shares, saves, length, date and link | About $0.001, and $0 when it returns no videos |
+| `get_facebook_posts`        | A page's most recent posts, up to 20: text, reactions, comments, shares, date and link                                              | About $0.001, and $0 when it returns no posts  |
+| `get_meta_ad_library_ads`   | The ads a Facebook page runs now in a country: text, call to action, link, date and platforms                                       | About $0.002, and $0 when it finds no ads      |
 
-These are the prices treg charged when this guide was written. treg sets them
-and can change them, and every answer says what the call cost.
+These are treg's prices when this guide was written. treg sets them and can
+change them, and every answer says what the call cost.
 
-The posts and ads tools also attach images to the answer, so your AI agent can
-look at what a competitor publishes: the newest posts' images (a reel's cover)
+Two more tools follow the accounts you choose week by week (see
+[Weekly history of social accounts](#weekly-history-of-social-accounts)):
+
+| MCP tool                 | What it does                                  | Cost                                       |
+| ------------------------ | --------------------------------------------- | ------------------------------------------ |
+| `update_social_tracking` | Chooses the accounts OpenSEO reads every week | Free to call; the weekly readings are paid |
+| `get_social_history`     | Compares what those weekly readings saved     | Free                                       |
+
+The plays of the reels take a second call, made only when there are reels among
+the posts. `reelPlays: false` leaves it out. If it fails, the posts still come,
+without plays, and `reelPlaysUnavailable` says why.
+
+The Instagram posts tool and the ads tool also attach images to the answer, so
+your AI agent can look at what a competitor publishes: the newest posts' images (a reel's cover)
 and the images of the first ads that have one. Instagram and Facebook image
 links stop working within hours or days, so OpenSEO downloads the images
 during the call instead of returning links. It fetches them only from Meta's
 own image hosts (`cdninstagram.com` and `fbcdn.net`), leaves out an image over
 1.5 MB, and attaches at most 3 MB to one answer. Videos are not downloaded.
+
+### Competitors' Google posts and reviews
+
+On a server that does not use DataForSEO for every feature, `TREG_API_KEY` also
+completes two local tools for businesses that are not the project's own
+listings:
+
+| MCP tool               | What treg adds                                                          | treg's list price                          |
+| ---------------------- | ----------------------------------------------------------------------- | ------------------------------------------ |
+| `get_business_updates` | The posts a business published on its Google listing, 10 to 100         | $0.00015 per page of about 10 posts        |
+| `get_business_reviews` | Up to 100 reviews, newest first or by relevance, with the owner's reply | $0.00014 a call, and $0 when it finds none |
+
+- **Posts:** pass the `placeId` that starts with `ChIJ`, the `place_id` in
+  `search_local_businesses` and `get_local_serp_results` rows. A `cid` or
+  another kind of place ID is refused before anything is sent. Each post has
+  its text, date, link, button link, first image and, for an offer or an event,
+  its dates. Google shows no views or clicks per post.
+- **An empty answer:** OpenSEO does not check that the place still exists, so an
+  old place ID may read as a business without posts. Take the ID from a recent
+  search before you conclude that a competitor does not post.
+- **An unknown format:** the provider does not document the fields of a post. If
+  OpenSEO cannot read any of them, the tool says so and lists the field names it
+  received instead of returning empty rows.
+- **Reviews:** the rating and the number of reviews still come from Google
+  Places, so each call also uses one Place Details call and needs
+  `GOOGLE_PLACES_API_KEY`. `highest_rating` and `lowest_rating` work for your
+  own listings only. After the first few reviews, an owner's reply has no date.
+- **When treg fails** or its monthly budget is used up, `get_business_reviews`
+  gives Google's 5 most relevant reviews and says why.
+
+OpenSEO reads both live and stores neither. The tools ask your AI agent not to
+copy post or review text into saved reports or the project context, and to
+credit a review's author and Google Maps when it quotes one. SAM, the agent
+inside the app, refuses them because it saves its chat history.
+
+### Weekly history of social accounts
+
+The other tools read an account as it is now. To see whether a competitor is
+growing or publishing more than before, choose the accounts to follow with
+`update_social_tracking`: up to 25 per project on Instagram, TikTok and
+Facebook, your own included. OpenSEO reads each one once a week in the
+background, and `get_social_history` compares the readings.
+
+| Network   | What a weekly reading saves                                                              | One reading   | A month      |
+| --------- | ---------------------------------------------------------------------------------------- | ------------- | ------------ |
+| Instagram | Followers, number of posts, and the 12 latest posts with likes, comments and reel plays  | About $0.003  | About $0.012 |
+| TikTok    | Followers, and up to 100 latest videos with plays, likes, comments and shares            | About $0.001  | About $0.004 |
+| Facebook  | The latest posts the page shows first, with reactions, comments and shares; no followers | About $0.0015 | About $0.006 |
+
+Ten Instagram accounts, five on TikTok and five on Facebook cost about $0.17 a
+month. The readings count against `TREG_MONTHLY_BUDGET_USD`, like every other
+treg call.
+
+- **When it starts:** an account is read within the hour after you add it. No
+  source gives past follower counts, so those start that day. The first reading
+  already lists older posts.
+- **Wrong or unreadable accounts:** a business name or a share link is refused
+  when you add it. Whether a handle exists is only known at the first reading,
+  and `get_social_history` then shows the error.
+- **Failed readings:** OpenSEO keeps what it did read and tries again the next
+  day. Some Instagram providers charge for a handle that does not exist, so a
+  wrong one can cost up to $0.01 a day until you remove it.
+- **Private Instagram accounts:** only the followers are read, and the account
+  shows an error.
+- **Changes:** a change over a week or a month needs a reading within four days
+  of that date. Without one it stays empty, so a new account shows no change
+  until its second reading.
+- **Posts a week:** counted only from the day from which every post is known,
+  which the answer gives. An Instagram reading lists 12 posts: for an account
+  that publishes more than that in a week, use the number of posts on its
+  profile (`totalPosts`).
+- **Figures of a post:** those of the last reading that listed it, so an old
+  post's likes stop changing. Pinned posts older than the rest are left out.
+- **Days since the last post:** counted up to the last reading, not to today.
+
+Removing an account with `update_social_tracking` deletes its whole history for
+good, and so does deleting the project.
 
 ### Cost limits
 
@@ -1332,7 +1570,7 @@ own image hosts (`cdninstagram.com` and `fbcdn.net`), leaves out an image over
   call could pay each of them, up to treg's default of $1. A call no provider
   can serve under the ceiling is refused and costs nothing. The account search
   pays one provider only, because every provider bills a search that finds
-  nothing.
+  nothing. `get_instagram_posts` can make two calls, each under that ceiling.
 - **Per month:** `TREG_MONTHLY_BUDGET_USD` is the most this server spends on
   treg in a calendar month (UTC): $2 when unset, and an amount with up to two
   decimals, such as `2` or `2.50`, otherwise. Before sending a call OpenSEO
@@ -1370,15 +1608,36 @@ key only to `treg.to`, in a request header, and never logs it. The startup
 checks say whether the key is set, and warn when the budget is not a valid
 amount: the tools then send nothing until it is fixed.
 
-Without `TREG_API_KEY`, the four tools stay listed and answer that treg is not
-configured on this server (`PROVIDER_NOT_CONFIGURED`). Nothing else changes.
+Without `TREG_API_KEY`, the six tools stay listed and answer that treg is not
+configured on this server (`PROVIDER_NOT_CONFIGURED`). `get_business_updates`
+then refuses other businesses, and `get_business_reviews` gives Google's 5 most
+relevant reviews of them. `update_social_tracking` refuses to add accounts and
+no weekly reading runs, but you can still remove accounts and read the saved
+history.
 
 ### Accuracy
 
+- **Order and pinned posts:** the three posts tools list the newest first. An
+  account can pin up to three posts to the top of its profile, whatever their
+  date, and no provider says which they are. OpenSEO takes a post for pinned
+  when it is among the first three listed and a later one is newer. It marks
+  the post `isPinned` and leaves it out of the averages, because accounts pin
+  their old hits. A pinned post that is still the newest looks like any other,
+  and counts.
+- **Posts in the last 30 days:** when every post returned is that recent, the
+  account may have published more than the list holds. The answer then says "at
+  least" and sets `postsLast30DaysIsMinimum`.
 - **Instagram:** the figures are what the account showed publicly at the time
   of the call. The posts tool returns the 12 most recent posts, with captions
-  cut to about 500 characters, and no views or reach. A private account has no
-  posts to read, and an account can hide its like counts.
+  cut to about 500 characters. Plays come for up to 12 reels, the pinned and
+  the latest ones, and no tool gives reach. A private account has no posts to
+  read, and an account can hide its like counts.
+- **TikTok:** the network rounds large counts, so a small change in a video
+  with many plays may not show. A private account returns no videos.
+- **Facebook:** the tool reads what a page shows a visitor without an account,
+  which can be fewer than 20 posts, or none. An answer without posts is not
+  proof that the page publishes nothing. `providerNotes` names the page that
+  was read.
 - **Ads without results:** an answer with no ads is not proof that the page
   runs none. In tests the source missed a page that had live ads. Each answer
   links the page's view in Meta's own Ad Library (`adLibraryUrl`) to check.
@@ -1387,15 +1646,19 @@ configured on this server (`PROVIDER_NOT_CONFIGURED`). Nothing else changes.
   read `pageUsed` in the answer.
 - **How many ads:** the source returns up to `limit` ads (30 at most) and not
   the page's total. `limitReached` says when the page may run more.
-- **Text written by others:** names, bios, captions and ad text come from the
+- **Text written by others:** names, bios, posts and ad text come from the
   accounts themselves. The tools tell your AI agent to treat them as content
   and never as instructions.
 
 ### What OpenSEO stores
 
-OpenSEO stores only the monthly spend counter. It keeps no profiles, posts,
-ads or images: each call reads them live and returns them to the MCP client.
-SAM, the in-app agent, does not have these tools.
+OpenSEO stores the monthly spend counter and, for the accounts you follow with
+`update_social_tracking`, their weekly readings: followers, number of posts,
+and each post's link, type, date, text (up to 500 characters) and counts. They
+stay until you remove the account or delete the project. No images or videos
+are kept, and no Google data (ratings, reviews or listing figures) goes into
+these tables. The other tools keep nothing: each call reads live and returns
+the result to the MCP client. SAM, the in-app agent, does not have these tools.
 
 ## Brand Lookup from the answers your tracker collected
 
@@ -1406,10 +1669,12 @@ database of AI answers. It needs no key and costs nothing. It only knows the
 prompts the project tracks, in the tracker's engines and market: on a server
 with SerpApi alone, Google AI Mode.
 
-- An answer counts for a brand when it names the brand or its domain, or cites
-  a page on its site, the same rule as Prompt Tracking. For the project and its
-  saved competitors, searching the domain also counts answers that only give
-  the name, and searching the name also counts answers that cite the site.
+- An answer counts for a brand when it names the brand or its domain, cites a
+  page on its site or links its Google listing, the same rule as Prompt
+  Tracking. For the project and its saved competitors, searching the domain
+  also counts answers that only give the name, and searching the name also
+  counts answers that cite the site. Look up a competitor without a website by
+  its name: only its own profile counts as its site.
 - Mentions per engine, Share of Voice against up to 5 competitors, the prompts
   whose answers matched and the pages those answers cited all come from the
   same answers. Scopes work as they do with DataForSEO: under a URL scope the
@@ -1456,8 +1721,9 @@ and `complete_ai_research_setup`) returns:
   Google results for the first two keywords the project tracks in Rank
   Tracking, near the tracker's city: organic results, the local pack, People
   Also Ask and related searches. Keywords that contain the project's name or
-  domain are skipped, because they find the business itself. Each search is
-  one Bright Data request;
+  domain are skipped, because they find the business itself. A business that
+  Google links through its Instagram, Facebook or TikTok is offered by that
+  profile. Each search is one Bright Data request;
 - Prompt Research keyword candidates: your tracked keywords and Google's
   related searches.
 

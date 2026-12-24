@@ -258,7 +258,7 @@ export const getGoogleBusinessProfilePerformanceTool = {
   name: "get_google_business_profile_performance",
   config: {
     title: "Get Google Business Profile performance",
-    description: `Daily Business Profile performance for one of your locations: impressions split by Search/Maps and mobile/desktop, direction requests, call, website, messaging and menu clicks, and bookings. Returns totals and one row per day. Google finishes publishing a day several days later: on the most recent days a value it has not sent is null (no data yet, not zero), is left out of the totals, and the date is listed in incompleteDates. Default range: the 28 days ending 4 days ago, all finished; at most 92 days. ${OWNER_VIEW}`,
+    description: `Daily Business Profile performance for one of your locations: impressions split by Search/Maps and mobile/desktop, direction requests, call, website, messaging and menu clicks, and bookings. Returns totals and one row per day. Google finishes publishing a day several days later: on the most recent days a value it did not send is null (a zero or a number it has not finished counting: do not read it as a fall), is left out of the totals, and the date is listed in incompleteDates. Default range: the 28 days ending 4 days ago, all finished; at most 92 days. ${OWNER_VIEW}`,
     inputSchema: performanceInput,
     outputSchema: outputSchema({
       range: looseObjectOutputSchema.optional(),

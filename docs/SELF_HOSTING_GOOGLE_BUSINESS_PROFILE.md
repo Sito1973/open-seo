@@ -124,11 +124,18 @@ client directly to your own server:
 - `get_google_business_profile_reviews`: reviews with ratings, your replies and
   a count of unanswered ones.
 - `get_google_business_profile_performance`: daily impressions and actions for
-  up to 92 days.
+  up to 92 days. Google finishes a day's numbers a few days later, so the
+  default range is the 28 days ending four days ago. In a range that reaches
+  closer to today, a value Google has not sent is `null`: it can be a zero or a
+  number it has not finished counting. It stays out of the totals, and its date
+  is listed in `incompleteDates`.
 - `get_google_business_profile_search_keywords`: monthly search terms.
 - `get_google_business_profile_listing`: the full editable profile, every
-  attribute Google offers the location with its current value, recent posts,
-  the food menu, and which fields have edits pending Google's review.
+  attribute Google offers the location with its current value, the 10 most
+  recent posts, the food menu, the fields with edits pending Google's review,
+  and the fields Google changed itself, with your value next to the one
+  customers see. If the posts cannot be read, the rest still comes back with
+  the reason.
 - `search_google_business_profile_categories`: category IDs by name, for
   example "Hamburgues" for `categories/gcid:hamburger_restaurant`.
 - `update_google_business_profile_listing`: categories, description, regular,
@@ -139,7 +146,9 @@ client directly to your own server:
 - `reply_to_google_business_profile_review`: post, replace or delete your reply
   to a review.
 - `create_google_business_profile_post`: publish an update, event or offer,
-  with an optional button and photo.
+  with an optional button and photo. A published post cannot be withdrawn from
+  here, so the tool is marked destructive, and clients that respect that mark
+  ask before running it.
 - `update_google_business_profile_food_menu`: change, add or remove menu items.
 
 On a server without DataForSEO, `get_business_profile`, `get_business_reviews`

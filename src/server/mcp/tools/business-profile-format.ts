@@ -99,7 +99,7 @@ export function formatPerformanceText(result: Performance): string {
     `Directions ${totals.directionRequests} · Calls ${totals.callClicks} · Website ${totals.websiteClicks} · Messaging ${totals.messagingClicks} · Bookings ${totals.bookings} · Menu ${totals.foodMenuClicks}`,
     ...(incompleteDates.length > 0
       ? [
-          `No data yet for some values on ${incompleteDates.join(", ")}: Google has not published them. They show as —, are not zeros, and are left out of the totals.`,
+          `Google sent no number for some values on ${incompleteDates.join(", ")}: on days this recent that is either a zero or a number it has not finished counting. They show as — and are left out of the totals.`,
         ]
       : []),
     formatMcpTable(result.daily, [

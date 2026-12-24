@@ -252,7 +252,7 @@ const SECTIONS = [
         ? {
             state: "ready",
             source: "treg",
-            detail: `Public Instagram profiles, recent posts and account search, recent posts on TikTok and Facebook, and the ads a Facebook page runs, from the Meta Ad Library. treg bills its prepaid balance for each call, a fraction of a cent, under this server's monthly budget in US dollars (TREG_MONTHLY_BUDGET_USD, ${formatUsd(DEFAULT_TREG_MONTHLY_BUDGET_USD)} by default).`,
+            detail: `Public Instagram profiles, recent posts and account search, recent posts on TikTok and Facebook, the ads a Facebook page runs, from the Meta Ad Library, and a weekly reading of the social accounts a project follows. treg bills its prepaid balance for each call, a fraction of a cent, under this server's monthly budget in US dollars (TREG_MONTHLY_BUDGET_USD, ${formatUsd(DEFAULT_TREG_MONTHLY_BUDGET_USD)} by default).`,
           }
         : {
             state: "needs_setup",

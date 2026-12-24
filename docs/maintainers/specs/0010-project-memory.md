@@ -53,7 +53,9 @@ project_context_sections
 
 project_competitors
   id, project_id FK (cascade)
-  domain       text        -- normalized host, unique per project
+  domain       text        -- normalized host, or the social profile of a
+                              business without a website (instagram.com/handle);
+                              unique per project
   name         text?
   notes        text?       -- "direct competitor, strong on comparison pages"
   updated_at, updated_by
