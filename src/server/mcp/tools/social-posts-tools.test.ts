@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getInstagramPostsTool } from "./instagram-tools";
+import {
+  getFacebookPostsTool,
+  getTiktokVideosTool,
+} from "./tiktok-facebook-tools";
 import { makeToolContext, textContent } from "./tool-test-support";
 import {
   answerWith,
@@ -9,8 +13,8 @@ import {
   tregResponse,
 } from "./treg-test-support";
 
-// The tool that lists an account's posts: the order, the pinned posts and the
-// averages, and the second call that reads Instagram's reel plays.
+// The three tools that list an account's posts: the order, the pinned posts
+// and the averages, and the second call that reads Instagram's reel plays.
 // instagram-tools.test.ts covers what every treg tool shares: the cost
 // ceiling, the monthly budget, the refusals and the attached images.
 
@@ -41,6 +45,8 @@ const toolContext = makeToolContext();
 const account = { projectId: "project_1", username: "elasador.co" };
 const INSTAGRAM_URL = "https://treg.to/call/treg.instagram.user.posts";
 const REELS_URL = "https://treg.to/call/crawl4ai.instagram.user.reels";
+const TIKTOK_URL = "https://treg.to/call/crawl4ai.tiktok.user.videos";
+const FACEBOOK_URL = "https://treg.to/call/crawl4ai.facebook.user.posts";
 
 const instagramPosts = (posts: Array<Record<string, unknown>>) => () =>
   tregResponse({ output: { posts } }, 870);
@@ -164,4 +170,116 @@ it.each([
   expect(sentRequests(mocks.fetch).map((request) => request.url)).toEqual([
     INSTAGRAM_URL,
   ]);
+});
+
+it("lists a TikTok account's videos newest first, its pinned one out of the averages", async () => {
+  answerWith(mocks.fetch, {
+    [TIKTOK_URL]: () =>
+      tregResponse(
+        {
+          rows: [
+            {
+              post_id: "1",
+              created_at: daysAgo(500),
+              stats: { plays: 90_000, shares: 700 },
+            },
+            {
+              post_id: "2",
+              created_at: daysAgo(3),
+              description: "Domingo de asado",
+              author: { name: "El Asador", followers: 2400 },
+              stats: { plays: 900, likes: 80, comments: 5, shares: 4 },
+            },
+          ],
+        },
+        870,
+      ),
+  });
+
+  const result = await getTiktokVideosTool.handler(account, toolContext);
+
+  expect(sentRequests(mocks.fetch)).toEqual([
+    expect.objectContaining({
+      url: TIKTOK_URL,
+      body: { account: "elasador.co", limit: 20 },
+    }),
+  ]);
+  expect(result.structuredContent).toMatchObject({
+    name: "El Asador",
+    followers: 2400,
+    summary: { posts: 2, pinned: 1, averagePlays: 900, averageShares: 4 },
+    videos: [
+      {
+        id: "2",
+        text: "Domingo de asado",
+        plays: 900,
+        likes: 80,
+        comments: 5,
+        shares: 4,
+        isPinned: false,
+      },
+      { id: "1", isPinned: true },
+    ],
+    treg: { chargedUsd: 0.00087 },
+  });
+});
+
+it("says when an account returned no posts, with nothing to average", async () => {
+  answerWith(mocks.fetch, {
+    [TIKTOK_URL]: () => tregResponse({ rows: [] }, 0),
+  });
+
+  const result = await getTiktokVideosTool.handler(account, toolContext);
+
+  expect(result.structuredContent).toMatchObject({
+    videos: [],
+    summary: { posts: 0, newest: null, averagePlays: null },
+  });
+  expect(textContent(result)).toContain("No videos returned for @elasador.co");
+});
+
+it("reads a Facebook page by its address and says which page the provider read", async () => {
+  answerWith(mocks.fetch, {
+    [FACEBOOK_URL]: () =>
+      tregResponse(
+        {
+          data: {
+            meta: {
+              warnings: ["module: facebook-page-posts: El Asador · 1 post(s)"],
+            },
+          },
+          rows: [
+            {
+              page_id: "100064000000000",
+              page_name: "El Asador",
+              posted: daysAgo(5),
+              reactions: 40,
+              comments: 6,
+              shares: 3,
+            },
+          ],
+        },
+        1350,
+      ),
+  });
+
+  const result = await getFacebookPostsTool.handler(
+    { projectId: "project_1", page: "elasador.co" },
+    toolContext,
+  );
+
+  expect(sentRequests(mocks.fetch)).toEqual([
+    expect.objectContaining({
+      url: FACEBOOK_URL,
+      body: { page: "https://www.facebook.com/elasador.co", limit: 20 },
+    }),
+  ]);
+  expect(result.structuredContent).toMatchObject({
+    name: "El Asador",
+    pageId: "100064000000000",
+    summary: { daysSinceNewest: 5, averageReactions: 40 },
+    posts: [{ reactions: 40, comments: 6, shares: 3 }],
+    treg: { chargedUsd: 0.00135 },
+  });
+  expect(textContent(result)).toContain("Provider note: El Asador · 1 post(s)");
 });

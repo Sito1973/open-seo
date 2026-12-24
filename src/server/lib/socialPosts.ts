@@ -6,7 +6,7 @@ import { mean, sortBy } from "remeda";
 const DAY_MS = 86_400_000;
 
 /** The most posts Instagram and TikTok let an account pin. */
-const MAX_PINNED = 3;
+export const MAX_PINNED = 3;
 
 /** NaN for a post without a date, which no comparison counts. */
 const timeOf = (date: string | null) => Date.parse(date ?? "");

@@ -77,8 +77,8 @@ export function parseTregMonthlyBudgetUsd(
 }
 
 // The startup check for treg, which hosted never reads. A bad budget only
-// warns: the Instagram and Meta ad tools then send nothing, and the rest of
-// the app does not depend on them.
+// warns: the social network and Meta ad tools then send nothing, and the rest
+// of the app does not depend on them.
 export function tregSetupChecks(env: Record<string, string | undefined>) {
   if (env.AUTH_MODE?.trim() === "hosted") return [];
   const key = "treg" as const;
@@ -86,10 +86,10 @@ export function tregSetupChecks(env: Record<string, string | undefined>) {
     return [
       {
         key,
-        name: "Instagram and Meta ads",
+        name: "Social networks and Meta ads",
         level: "info" as const,
         message:
-          "TREG_API_KEY not set (optional) — the Instagram and Meta ad MCP tools are off. A treg (treg.to) key turns them on, under a monthly budget in US dollars. See docs/SELF_HOSTING_GOOGLE_APIS.md.",
+          "TREG_API_KEY not set (optional) — the MCP tools that read competitors' social networks and Meta ads are off. A treg (treg.to) key turns them on, under a monthly budget in US dollars. See docs/SELF_HOSTING_GOOGLE_APIS.md.",
       },
     ];
   }
@@ -100,11 +100,11 @@ export function tregSetupChecks(env: Record<string, string | undefined>) {
           key,
           name: "TREG_MONTHLY_BUDGET_USD",
           level: "warn" as const,
-          message: `Must be an amount in US dollars above 0 and up to 1,000, such as 2 or 2.50, or unset for the default of ${formatUsd(DEFAULT_TREG_MONTHLY_BUDGET_USD)}. The Instagram and Meta ad tools send nothing until it is fixed.`,
+          message: `Must be an amount in US dollars above 0 and up to 1,000, such as 2 or 2.50, or unset for the default of ${formatUsd(DEFAULT_TREG_MONTHLY_BUDGET_USD)}. The social network and Meta ad tools send nothing until it is fixed.`,
         }
       : {
           key,
-          name: "Instagram and Meta ads",
+          name: "Social networks and Meta ads",
           level: "ok" as const,
           message: `TREG_API_KEY set — treg calls stop at ${formatUsd(budget)} a month (UTC), and no call may cost more than $0.01.`,
         },

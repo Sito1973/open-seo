@@ -53,6 +53,10 @@ import {
   getInstagramProfileTool,
   searchInstagramAccountsTool,
 } from "@/server/mcp/tools/instagram-tools";
+import {
+  getFacebookPostsTool,
+  getTiktokVideosTool,
+} from "@/server/mcp/tools/tiktok-facebook-tools";
 import { getMetaAdLibraryAdsTool } from "@/server/mcp/tools/meta-ads-tools";
 import { estimateKeywordDifficultyTool } from "@/server/mcp/tools/estimate-keyword-difficulty";
 import {
@@ -337,8 +341,9 @@ export function createOpenSeoMcpServer(
   // owner's own listings with a scope only self-hosted installs grant; the
   // Analytics key event edit works the same way. Core Web Vitals and place
   // details run only on GOOGLE_PAGESPEED_API_KEY and GOOGLE_PLACES_API_KEY,
-  // which hosted never uses. The Instagram and Meta ad tools spend the
-  // operator's own treg balance (TREG_API_KEY). Hosted never lists these.
+  // which hosted never uses. The Instagram, TikTok, Facebook and Meta ad tools
+  // spend the operator's own treg balance (TREG_API_KEY). Hosted never lists
+  // these.
   if (options.selfHosted) {
     register(listGoogleBusinessProfileLocationsTool);
     register(getGoogleBusinessProfileReviewsTool);
@@ -357,6 +362,8 @@ export function createOpenSeoMcpServer(
     register(searchInstagramAccountsTool);
     register(getInstagramProfileTool);
     register(getInstagramPostsTool);
+    register(getTiktokVideosTool);
+    register(getFacebookPostsTool);
     register(getMetaAdLibraryAdsTool);
   }
   // Difficulty estimates stand in for DataForSEO's difficulty, so installs

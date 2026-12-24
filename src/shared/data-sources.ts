@@ -212,12 +212,14 @@ const SECTIONS = [
     // Not a DataForSEO section: no other provider has this data, so it is
     // listed here only to show its source, its setup and its budget.
     id: "social_and_ads",
-    label: "Competitors' Instagram and Meta ads",
+    label: "Competitors' Instagram, TikTok, Facebook and Meta ads",
     path: null,
     tools: [
       "search_instagram_accounts",
       "get_instagram_profile",
       "get_instagram_posts",
+      "get_tiktok_videos",
+      "get_facebook_posts",
       "get_meta_ad_library_ads",
     ],
     status: (p: DataSourceProviders): SectionStatus =>
@@ -225,7 +227,7 @@ const SECTIONS = [
         ? {
             state: "ready",
             source: "treg",
-            detail: `Public Instagram profiles, recent posts and account search, and the ads a Facebook page runs, from the Meta Ad Library. treg bills its prepaid balance for each call, a fraction of a cent, under this server's monthly budget in US dollars (TREG_MONTHLY_BUDGET_USD, ${formatUsd(DEFAULT_TREG_MONTHLY_BUDGET_USD)} by default).`,
+            detail: `Public Instagram profiles, recent posts and account search, recent posts on TikTok and Facebook, and the ads a Facebook page runs, from the Meta Ad Library. treg bills its prepaid balance for each call, a fraction of a cent, under this server's monthly budget in US dollars (TREG_MONTHLY_BUDGET_USD, ${formatUsd(DEFAULT_TREG_MONTHLY_BUDGET_USD)} by default).`,
           }
         : {
             state: "needs_setup",
