@@ -41,8 +41,10 @@ type Reading = {
   followers: number | null;
   postsCount: number | null;
   posts: ListedPost[];
-  /** What part of the account could not be read. */
+  /** What part of the account could not be read: it is tried again tomorrow. */
   error: string | null;
+  /** What the provider left out, not worth paying for the account again. */
+  note?: string | null;
 };
 
 /** Cron body: read the social accounts whose weekly check has come. */
@@ -73,7 +75,7 @@ async function checkAccount(apiKey: string, account: SocialAccount) {
       followers: reading.followers,
       postsCount: reading.postsCount,
       posts: postsToSave(reading.posts),
-      lastError: reading.error,
+      lastError: reading.error ?? reading.note ?? null,
       nextCheckAt: reading.error ? undefined : daysFromNow(7),
     });
   } catch (error) {
@@ -155,6 +157,10 @@ async function readInstagram(
       plays: plays?.get(post.code ?? "") ?? null,
     })),
     error: errors.join(" ") || null,
+    note:
+      plays?.size === 0 && posts.some((post) => post.kind === "reel")
+        ? "The plays of its reels did not come back."
+        : null,
   };
 }
 

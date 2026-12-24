@@ -47,7 +47,7 @@ const profileArgs = {
   username: "bandidos_restaurante",
 };
 const PROFILE_URL = "https://treg.to/call/treg.instagram.user.profile";
-const POSTS_URL = "https://treg.to/call/treg.instagram.user.posts";
+const POSTS_URL = "https://treg.to/call/crawl4ai.instagram.user.posts";
 const SEARCH_URL = "https://treg.to/call/treg.instagram.search.users";
 
 const postImage = (name: string) => `https://scontent.cdninstagram.com/${name}`;
@@ -225,30 +225,28 @@ it("attaches only the images Meta's CDN serves, and returns no expiring link", a
     [POSTS_URL]: () =>
       tregResponse(
         {
-          output: {
-            posts: [
-              {
-                kind: "reel",
-                likes: 100,
-                taken_at: daysAgo(2),
-                owner: "bandidos_restaurante",
-                image: postImage("ok.jpg"),
-                video_url: postImage("reel.mp4"),
-              },
-              // Another host: never fetched.
-              {
-                kind: "photo",
-                likes: 20,
-                taken_at: daysAgo(40),
-                owner: "yoamopereira",
-                image: "https://evil.example/photo.jpg",
-              },
-              { kind: "photo", likes: null, image: postImage("moved.jpg") },
-              { kind: "photo", image: postImage("page.jpg") },
-              { kind: "photo", image: postImage("huge.jpg") },
-              { kind: "photo", image: "https://x.fbcdn.net/ok.png" },
-            ],
-          },
+          rows: [
+            {
+              kind: "reel",
+              likes: 100,
+              taken_at: daysAgo(2),
+              owner: "bandidos_restaurante",
+              image: postImage("ok.jpg"),
+              video_url: postImage("reel.mp4"),
+            },
+            // Another host: never fetched.
+            {
+              kind: "photo",
+              likes: 20,
+              taken_at: daysAgo(40),
+              owner: "yoamopereira",
+              image: "https://evil.example/photo.jpg",
+            },
+            { kind: "photo", likes: null, image: postImage("moved.jpg") },
+            { kind: "photo", image: postImage("page.jpg") },
+            { kind: "photo", image: postImage("huge.jpg") },
+            { kind: "photo", image: "https://x.fbcdn.net/ok.png" },
+          ],
         },
         900,
       ),

@@ -12,10 +12,11 @@ import {
 
 // Competitors' Instagram profiles and Meta ads from treg's catalog, each read
 // into the fields its MCP tool returns; tregSocialPosts.ts reads TikTok,
-// Facebook and reel plays. The three treg.* tools are routed: treg picks a
-// provider and answers {output, raw}. `output` is treg's own contract, the
-// same from every provider, so only it is read. The Meta Ad Library tool
-// answers in its provider's own format.
+// Facebook and reel plays. The treg.* tools are routed: treg picks a provider
+// and answers {output, raw}, and only `output` is read. Posts come from
+// crawl4ai's own tool instead: the routed one answers each provider's own post
+// objects, with the date, likes and caption under other names or types. The
+// Meta Ad Library tool answers in its provider's own format.
 
 const profileSchema = z.object({
   output: z.object({
@@ -59,24 +60,20 @@ export async function fetchInstagramProfile(apiKey: string, username: string) {
   };
 }
 
-const postsSchema = z.object({
-  output: z.object({
-    posts: z.array(
-      z.object({
-        code: text,
-        url: text,
-        kind: text,
-        caption: text,
-        likes: count,
-        comments: count,
-        taken_at: text,
-        owner: text,
-        image: text,
-        video_url: text,
-      }),
-    ),
+const postsSchema = recipeAnswer(
+  z.object({
+    code: text,
+    url: text,
+    kind: text,
+    caption: text,
+    likes: count,
+    comments: count,
+    taken_at: text,
+    owner: text,
+    image: text,
+    video_url: text,
   }),
-});
+);
 
 /**
  * A public account's most recent posts (12 from the providers seen so far), in
@@ -86,13 +83,13 @@ const postsSchema = z.object({
  */
 export async function fetchInstagramPosts(apiKey: string, username: string) {
   const { data, charge } = await callTreg(apiKey, {
-    tool: "treg.instagram.user.posts",
+    tool: "crawl4ai.instagram.user.posts",
     body: { username },
     schema: postsSchema,
   });
   return {
     charge,
-    posts: data.output.posts.map((post) => ({
+    posts: data.rows.map((post) => ({
       code: post.code,
       url: post.url,
       kind: post.kind,

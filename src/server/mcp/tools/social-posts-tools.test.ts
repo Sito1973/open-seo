@@ -43,13 +43,13 @@ vi.mock(
 
 const toolContext = makeToolContext();
 const account = { projectId: "project_1", username: "elasador.co" };
-const INSTAGRAM_URL = "https://treg.to/call/treg.instagram.user.posts";
+const INSTAGRAM_URL = "https://treg.to/call/crawl4ai.instagram.user.posts";
 const REELS_URL = "https://treg.to/call/crawl4ai.instagram.user.reels";
 const TIKTOK_URL = "https://treg.to/call/crawl4ai.tiktok.user.videos";
 const FACEBOOK_URL = "https://treg.to/call/crawl4ai.facebook.user.posts";
 
 const instagramPosts = (posts: Array<Record<string, unknown>>) => () =>
-  tregResponse({ output: { posts } }, 870);
+  tregResponse({ rows: posts }, 870);
 
 beforeEach(() => setUpTregInstall(mocks));
 

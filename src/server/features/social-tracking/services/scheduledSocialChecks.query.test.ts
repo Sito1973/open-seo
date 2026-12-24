@@ -25,7 +25,7 @@ vi.mock("@/db", () => ({ db: testDb.db }));
 vi.mock("@/db/runBatch", () => ({ runBatch: testDb.runBatch }));
 
 const PROFILE = "https://treg.to/call/treg.instagram.user.profile";
-const POSTS = "https://treg.to/call/treg.instagram.user.posts";
+const POSTS = "https://treg.to/call/crawl4ai.instagram.user.posts";
 const REELS = "https://treg.to/call/crawl4ai.instagram.user.reels";
 const TIKTOK = "https://treg.to/call/crawl4ai.tiktok.user.videos";
 
@@ -37,7 +37,7 @@ const answer = (body: unknown) => () => tregResponse(body, 900);
 const outage = () => Response.json({ detail: "try later" }, { status: 503 });
 const profile = (followers: number) =>
   answer({ output: { username: "elasador.co", followers, posts_count: 40 } });
-const posts = (...listed: object[]) => answer({ output: { posts: listed } });
+const posts = (...rows: object[]) => answer({ rows });
 const reels = (...rows: object[]) => answer({ rows });
 
 const follow = (network: "instagram" | "tiktok", handle: string) =>
@@ -99,9 +99,10 @@ it("updates the figures of a known post every week, and keeps those a reading la
   vi.setSystemTime(NEXT_WEEK);
   answerWith(fetchMock, {
     [PROFILE]: profile(1230),
-    // Its likes are hidden now, and it is no longer among the latest reels.
+    // Its likes are hidden now, and the plays of the reels are left out.
     [POSTS]: posts({
       code: "A",
+      kind: "reel",
       taken_at: "2026-12-01T18:00:00Z",
       likes: -1,
       comments: 12,
@@ -123,6 +124,13 @@ it("updates the figures of a known post every week, and keeps those a reading la
   expect(await testDb.db.select().from(socialSnapshots)).toMatchObject([
     { capturedOn: "2026-12-03", followers: 1200, postsCount: 40 },
     { capturedOn: "2026-12-10", followers: 1230, postsCount: 40 },
+  ]);
+  // Said, but not paid for again before its week.
+  expect(await repo.listAccounts("project")).toMatchObject([
+    {
+      lastError: "The plays of its reels did not come back.",
+      nextCheckAt: "2026-12-17T12:00:00.000Z",
+    },
   ]);
 });
 
