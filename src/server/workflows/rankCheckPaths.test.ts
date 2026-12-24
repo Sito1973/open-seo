@@ -127,6 +127,7 @@ it("stores the domain's organic position from the country's Google page", async 
       format: "json",
       data_format: "parsed",
       country: "co",
+      headers: { "x-unblock-resolve-links": "all" },
     },
   });
   expect(mobile.body).toMatchObject({ url: `${googleUrl}&brd_mobile=android` });

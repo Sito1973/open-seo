@@ -73,3 +73,30 @@ it("never reuses a saved page without organic results, and reuses the live page 
   expect(await scheduledCheck()).toMatchObject({ position: 1 });
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
+
+it("credits a result wrapped in google.com/goto to the site shown under it", async () => {
+  fetchMock.mockImplementation(async () =>
+    Response.json({
+      status_code: 200,
+      headers: {},
+      body: JSON.stringify({
+        organic: [
+          { link: "https://otro.example/" },
+          {
+            link: "https://www.google.com.co/goto?url=CAES",
+            display_link: "https://www.example.com › menu",
+          },
+        ],
+      }),
+    }),
+  );
+
+  expect(await scheduledCheck()).toMatchObject({
+    position: 2,
+    url: "https://www.example.com/",
+  });
+  const [, init] = fetchMock.mock.calls[0] ?? [];
+  expect(JSON.parse(String(init?.body))).toMatchObject({
+    headers: { "x-unblock-resolve-links": "all" },
+  });
+});

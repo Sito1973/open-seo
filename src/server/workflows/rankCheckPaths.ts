@@ -24,12 +24,12 @@ const SINGLE_ATTEMPT_STEP_CONFIG = {
   timeout: "2 minutes" as const,
 };
 
-// Bright Data fetches one Google page per request in 20-50 s, and a deep
+// Bright Data fetches one Google page per request in 20-100 s, and a deep
 // check pages until it finds the domain, so its batches get room for 10
 // pages at the request timeout. Not retried: a retry spends budget again.
 const BRIGHT_DATA_STEP_CONFIG = {
   retries: { limit: 0, delay: "1 second" as const },
-  timeout: "15 minutes" as const,
+  timeout: "25 minutes" as const,
 };
 
 type KeywordEntry = { id: string; keyword: string };

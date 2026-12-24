@@ -17,7 +17,7 @@ import {
   getGoogleFallbackKey,
   getOptionalEnvValue,
 } from "@/server/lib/runtime-env";
-import { googleSerpUrl } from "@/shared/google-serp-url";
+import { googleSerpUrl, isGoogleRedirect } from "@/shared/google-serp-url";
 import { jsonCodec } from "@/shared/json";
 import { getIsoCountryCode } from "@/shared/keyword-locations";
 import type { BrightDataBudget } from "@/shared/rank-tracking";
@@ -27,8 +27,9 @@ import type { BrightDataBudget } from "@/shared/rank-tracking";
 // self-hosted installs without DataForSEO. The URL is a fixed provider host,
 // so no SSRF screening applies.
 const REQUEST_URL = "https://api.brightdata.com/request";
-// Bright Data takes 20-50 s per Google page.
-const REQUEST_TIMEOUT_MS = 90_000;
+// Bright Data takes 20-50 s per Google page, and resolving Google's redirect
+// links can add about as much again.
+const REQUEST_TIMEOUT_MS = 150_000;
 /** Google shows about 10 organic results per page; each page is one request. */
 const RESULTS_PER_PAGE = 10;
 const MAX_PAGES = 10;
@@ -77,16 +78,33 @@ const envelopeSchema = z.object({
 const optionalText = z.string().optional().catch(undefined);
 const optionalNumber = z.number().optional().catch(undefined);
 
+/**
+ * Google wraps many results in a google.com/goto redirect that hides the
+ * site. Bright Data resolves the ones it can (x-unblock-resolve-links); for
+ * the rest, the site shown under the result still says whose it is.
+ */
+function unwrapGoogleRedirect<
+  T extends { link?: string; display_link?: string },
+>(item: T): T {
+  if (!item.link || !isGoogleRedirect(item.link)) return item;
+  const shown = item.display_link?.match(
+    /^(?:https?:\/\/)?([^\s/›]+\.[a-z]{2,})/i,
+  );
+  return { ...item, link: shown ? `https://${shown[1]}/` : undefined };
+}
+
 const serpPageSchema = z.looseObject({
   organic: z
     .array(
       z.object({
         link: optionalText,
+        display_link: optionalText,
         title: optionalText,
         description: optionalText,
       }),
     )
-    .default([]),
+    .default([])
+    .transform((items) => items.map(unwrapGoogleRedirect)),
   // The local pack.
   snack_pack: z
     .array(
@@ -304,6 +322,8 @@ async function fetchSerpPage(
         data_format: "parsed",
         // Without it the exit node can be in any country.
         country,
+        // By default only positions 1 and 2 come with their real link.
+        headers: { "x-unblock-resolve-links": "all" },
       }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
