@@ -1512,8 +1512,9 @@ listings:
   Places, so each call also uses one Place Details call and needs
   `GOOGLE_PLACES_API_KEY`. `highest_rating` and `lowest_rating` work for your
   own listings only. After the first few reviews, an owner's reply has no date.
-- **When treg fails** or its monthly budget is used up, `get_business_reviews`
-  gives Google's 5 most relevant reviews and says why.
+- **When treg fails** or stops early, `get_business_reviews` asks once more. If
+  it still fails, or its monthly budget is used up, the tool gives Google's 5
+  most relevant reviews. The answer's `notes` say why, or how many are missing.
 
 OpenSEO reads both live and stores neither. The tools ask your AI agent not to
 copy post or review text into saved reports or the project context, and to

@@ -45,6 +45,46 @@ export async function readTregUpdates(
   };
 }
 
+/** Another try only while the client is still likely to be waiting. */
+const RETRY_WINDOW_MS = 45_000;
+
+/**
+ * The provider fails, or stops after a handful of reviews, on many calls and
+ * answers the same question in full a moment later: a call that brought less
+ * than half of `expected` is made once more. Keeps the fuller answer.
+ */
+async function fetchReviewsTwice(
+  apiKey: string,
+  input: Parameters<typeof fetchGoogleReviews>[1],
+  expected: number,
+) {
+  const startedAt = Date.now();
+  let chargedUsd = 0;
+  const read = async () => {
+    const answer = await fetchGoogleReviews(apiKey, input);
+    chargedUsd += answer.charge.chargedUsd;
+    return answer;
+  };
+  const first = await read().catch((error: unknown) => {
+    if (error instanceof AppError) return error;
+    throw error;
+  });
+  const enough =
+    !(first instanceof AppError) && first.reviews.length * 2 >= expected;
+  let best = first;
+  if (!enough && Date.now() - startedAt < RETRY_WINDOW_MS) {
+    const second = await read().catch(() => null);
+    if (
+      second &&
+      (first instanceof AppError ||
+        second.reviews.length > first.reviews.length)
+    )
+      best = second;
+  }
+  if (best instanceof AppError) throw best;
+  return { ...best, charge: { ...best.charge, chargedUsd } };
+}
+
 /**
  * Another business's reviews, with the owner's replies. `reviews` is null
  * without TREG_API_KEY, and when treg fails or finds none: `notes` then says
@@ -55,19 +95,24 @@ export async function readTregReviews(
   args: {
     sortBy: "newest" | "highest_rating" | "lowest_rating" | "relevant";
     depth: number;
+    /** How many reviews Google counts for the business. */
+    total: number | null;
   },
 ) {
   const apiKey = await getTregKey();
   if (!apiKey) return { reviews: null, notes: [], fields: {} };
+  const limit = Math.min(args.depth, MAX_GOOGLE_REVIEWS);
+  const expected = Math.min(limit, args.total ?? limit);
   let why = "it returned none.";
   try {
-    const { reviews, providerNotes, charge } = await fetchGoogleReviews(
+    const { reviews, providerNotes, charge } = await fetchReviewsTwice(
       apiKey,
       {
         placeId,
         sort: args.sortBy === "relevant" ? "relevant" : "newest",
-        limit: Math.min(args.depth, MAX_GOOGLE_REVIEWS),
+        limit,
       },
+      expected,
     );
     if (reviews.length > 0) {
       const { fields, notes } = tregAnswer(charge, REVIEWS_SOURCE_NOTE);
@@ -77,6 +122,11 @@ export async function readTregReviews(
           ...review,
         })),
         notes: [
+          ...(reviews.length < expected
+            ? [
+                `The provider returned ${reviews.length} of the ${expected} reviews asked for, so counts and averages over them are partial.`,
+              ]
+            : []),
           REVIEWS_NOTE,
           CONTENT_NOTE,
           ...providerNotes.map((note) => `Provider note: ${note}`),

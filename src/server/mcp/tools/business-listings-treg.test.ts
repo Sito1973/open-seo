@@ -236,6 +236,35 @@ it("reads another business's newest reviews with the owner's replies, and its to
   );
 });
 
+const fiveStars = (count: number) => ({
+  rows: Array.from({ length: count }, () => ({
+    author: "Ana",
+    rating: 5,
+    owner_reply: null,
+  })),
+});
+
+it("asks once more when the provider stops early, and adds up both charges", async () => {
+  const answers = [fiveStars(2), fiveStars(8)];
+  answerWith(mocks.fetch, {
+    [PLACE_URL]: placesAnswer,
+    [REVIEWS_URL]: () => tregResponse(answers.shift(), 140),
+  });
+
+  const result = await getBusinessReviewsTool.handler(
+    { projectId: "project_1", placeId, depth: 10 },
+    makeToolContext(),
+  );
+
+  expect(result.structuredContent).toMatchObject({
+    reviews: { length: 8 },
+    treg: { chargedUsd: 0.00028 },
+    notes: expect.arrayContaining([
+      expect.stringContaining("8 of the 10 reviews asked for"),
+    ]),
+  });
+});
+
 it.each([
   {
     reason: "treg: engine down",
@@ -264,7 +293,9 @@ it.each([
     expect(result.structuredContent).toMatchObject({
       provider: "google_places",
       reviews: [{ review_text: "Excelente" }],
+      notes: expect.arrayContaining([
+        expect.stringContaining(`Reason: ${treg.reason}`),
+      ]),
     });
-    expect(textContent(result)).toContain(`Reason: ${treg.reason}`);
   },
 );

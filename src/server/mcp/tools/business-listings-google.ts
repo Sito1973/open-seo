@@ -334,7 +334,11 @@ export async function readGoogleBusinessReviews(
     why,
   );
   const fields = placesResponseFields(details.budget, [details.place]);
-  const treg = await readTregReviews(details.place.id, { sortBy, depth });
+  const treg = await readTregReviews(details.place.id, {
+    sortBy,
+    depth,
+    total: details.place.userRatingCount ?? null,
+  });
   const reviews = (details.place.reviews ?? []).map((review, index) => ({
     rank_absolute: index + 1,
     time_ago: review.relativePublishTimeDescription ?? null,

@@ -233,6 +233,14 @@ function formatProfileText(profile: Record<string, unknown>): string {
   return lines.map(([label, value]) => `- ${label}: ${value}`).join("\n");
 }
 
+// Some clients show the model only the structured result, not the text.
+const listingNotesSchema = z
+  .array(z.string())
+  .optional()
+  .describe(
+    "Where the data came from, its limits, and what could not be read.",
+  );
+
 export const getBusinessProfileTool = {
   name: "get_business_profile",
   config: {
@@ -242,6 +250,7 @@ export const getBusinessProfileTool = {
     inputSchema: getBusinessProfileInputSchema,
     outputSchema: z.looseObject({
       profile: looseObjectOutputSchema.nullable(),
+      notes: listingNotesSchema,
       ...optionalMetaOutputSchema,
     }),
     annotations: {
@@ -259,7 +268,11 @@ export const getBusinessProfileTool = {
           ...google.notes,
         ].join("\n"),
         meta: buildProjectMeta(context, args.projectId, `/p/${args.projectId}`),
-        structuredContent: { profile: google.profile, ...google.fields },
+        structuredContent: {
+          profile: google.profile,
+          notes: google.notes,
+          ...google.fields,
+        },
       });
     }
     const identifier = resolveBusinessIdentifier(args);
@@ -413,6 +426,7 @@ export const getBusinessReviewsTool = {
       taskId: z.string(),
       reviews: z.array(looseObjectOutputSchema).optional(),
       totals: looseObjectOutputSchema.nullable().optional(),
+      notes: listingNotesSchema,
       ...optionalMetaOutputSchema,
     }),
     annotations: {
@@ -439,6 +453,7 @@ export const getBusinessReviewsTool = {
           taskId: "",
           reviews: google.reviews,
           totals: google.totals,
+          notes: google.notes,
           ...google.fields,
         },
       });
@@ -577,6 +592,7 @@ export const getBusinessUpdatesTool = {
       status: z.enum(["completed", "processing"]),
       taskId: z.string(),
       updates: z.array(looseObjectOutputSchema).optional(),
+      notes: listingNotesSchema,
       ...optionalMetaOutputSchema,
     }),
     annotations: {
@@ -595,6 +611,7 @@ export const getBusinessUpdatesTool = {
           status: "completed",
           taskId: "",
           updates: google.updates,
+          notes: google.notes,
           ...google.fields,
         },
       });
