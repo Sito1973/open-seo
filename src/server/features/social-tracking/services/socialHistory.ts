@@ -81,9 +81,12 @@ export function postHistory(posts: SocialPost[], since: string) {
     const oldest = known[known.length - 1].publishedAt;
     const start = from > oldest ? from : oldest;
     const published = known.filter((post) => post.publishedAt > start).length;
-    // One known post says nothing about the pace.
-    if (published === 0 && start === oldest) return null;
     const weeks = (lastReadTime - Date.parse(start)) / (7 * DAY_MS);
+    // One known post says nothing about the pace, and neither do a few within
+    // a week: two of the same afternoon would read as 15 a week.
+    if (weeks < 1 ? published < 4 : published === 0 && start === oldest) {
+      return null;
+    }
     return {
       perWeek: round(published / weeks, 1),
       posts: published,

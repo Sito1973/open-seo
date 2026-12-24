@@ -140,6 +140,21 @@ it("asks for the project's country and does not read the unfinished last week as
   });
 });
 
+it("gives no change between averages so low that Google's rounding makes it", async () => {
+  answer({
+    interest_over_time: {
+      timeline_data: [100, 1, 1, 1, 1, 2, 2, 2, 2].map(weeklyPoint),
+    },
+  });
+
+  const result = await getTrends({ terms: ["el asador"] });
+
+  expect(result.structuredContent.terms).toMatchObject([
+    { previousAverage: 1, latestAverage: 2, changePercent: null },
+  ]);
+  expect(textContent(result)).toContain("4 weeks before 1 (—)");
+});
+
 it.each([
   {
     data: "mostly zeros",

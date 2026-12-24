@@ -66,7 +66,7 @@ export const plural = (count: number, noun: string) =>
   `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 /** A count within a sentence, a dash when it is unknown. */
-export const countText = (value: number | null) =>
+export const countText = (value: number | null | undefined) =>
   value == null ? "—" : formatCount(value);
 
 /**

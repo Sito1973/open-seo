@@ -1553,9 +1553,15 @@ treg call.
   of that date. Without one it stays empty, so a new account shows no change
   until its second reading.
 - **Posts a week:** counted only from the day from which every post is known,
-  which the answer gives. An Instagram reading lists 12 posts: for an account
-  that publishes more than that in a week, use the number of posts on its
-  profile (`totalPosts`).
+  which the answer gives, and left empty while that is one post, or fewer than
+  5 within a week. An Instagram reading lists 12 posts: for an account that
+  publishes more than that in a week, use the number of posts on its profile
+  (`totalPosts`).
+- **TikTok followers:** TikTok rounds counts from about 10,000 (12,300 or 1.2
+  million), so a small change reads as 0 and then as a jump. Read it over
+  several weeks.
+- **Plays of reels:** some readings bring none. The account then says so, and
+  the next weekly reading asks for them again.
 - **Figures of a post:** those of the last reading that listed it, so an old
   post's likes stop changing. Pinned posts older than the rest are left out.
 - **Days since the last post:** counted up to the last reading, not to today.

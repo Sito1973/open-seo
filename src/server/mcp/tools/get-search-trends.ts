@@ -95,9 +95,15 @@ const averageOf = (points: Point[]) =>
     1,
   );
 
-/** Null without a value before, and from 0, where no percentage exists. */
+// Google rounds every point to a whole number. With both averages under this,
+// the rounding alone reads as a change: 1.48 against 1.52 arrives as 1 and 2.
+const MIN_COMPARABLE_AVERAGE = 10;
+
+/** Null without a value before, from 0, and where rounding would make it up. */
 const changePercent = (now: number, before: number | null) =>
-  before ? Math.round((now / before - 1) * 100) : null;
+  before && Math.max(now, before) >= MIN_COMPARABLE_AVERAGE
+    ? Math.round((now / before - 1) * 100)
+    : null;
 
 const percentText = (percent: number | null) =>
   percent === null ? "—" : `${percent > 0 ? "+" : ""}${percent}%`;
@@ -226,6 +232,11 @@ export const getSearchTrendsTool = {
     if (terms.some((row) => row.tooLittleData)) {
       lines.push(
         `Too little data: at least half of the points are 0, or Google returned none. Google shows 0 for few searches, which is common in a small region; it does not mean that nobody searches. Try ${args.region ? "the whole country (leave region out) or " : ""}a broader term${args.terms.length > 1 ? ", or one term per call, because terms asked together share one scale" : ""}.`,
+      );
+    }
+    if (terms.some((row) => !row.tooLittleData && row.changePercent === null)) {
+      lines.push(
+        `No change (—) is given from 0, or where both averages are under ${MIN_COMPARABLE_AVERAGE}: Google rounds to whole numbers, so there it would mostly be rounding.${args.terms.length > 1 ? " One term per call gives each its own scale." : ""}`,
       );
     }
     if (period === "last_12_months") {

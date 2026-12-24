@@ -15,6 +15,7 @@ import { formatMcpTable } from "@/server/mcp/table";
 import {
   UNTRUSTED_TEXT_NOTE,
   accountText,
+  countText,
   plural,
   requireTregKey,
 } from "@/server/mcp/tools/treg-shared";
@@ -156,9 +157,6 @@ const names = (accounts: FollowedAccount[]) =>
     .map((row) => `${row.businessName} (${row.network} ${row.account})`)
     .join(", ");
 
-const count = (value: number | null | undefined) =>
-  value == null ? "—" : formatCount(value);
-
 type Change = NonNullable<FollowedAccount["followers"]>["range"];
 
 const changeCell = (value: Change | undefined) =>
@@ -174,7 +172,7 @@ export const getSocialHistoryTool = {
   name: "get_social_history",
   config: {
     title: "Get social history",
-    description: `Shows how the social accounts a project follows have changed, from the reading OpenSEO saves of each one every week: update_social_tracking chooses them. Per account: followers at the last reading (now, readOn) and their change over about a week, about a month and the range, and the same for the posts on its profile (totalPosts, Instagram only); posts a week over the last 4 weeks and over the range, to see who publishes more than before; average likes, comments and plays of its latest 12 posts; days between its last post and that reading; the 3 best posts of the range by likes, comments and shares, with their links; when it was last read, and lastError when a reading failed. Nothing is guessed: a change is null without a reading that far back, so an account read once (readings: 1) shows none yet, and a pace counts only from its since date, the day from which every post is known. An Instagram reading lists the latest 12 posts: for an account that publishes more than that in a week, totalPosts tells more than the pace. Facebook gives no follower count and few posts a reading. Costs nothing: it only reads what is saved. ${UNTRUSTED_TEXT_NOTE}`,
+    description: `Shows how the social accounts a project follows have changed, from the reading OpenSEO saves of each one every week: update_social_tracking chooses them. Per account: followers at the last reading (now, readOn) and their change over about a week, about a month and the range, and the same for the posts on its profile (totalPosts, Instagram only); posts a week over the last 4 weeks and over the range, to see who publishes more than before; average likes, comments and plays of its latest 12 posts; days between its last post and that reading; the 3 best posts of the range by likes, comments and shares, with their links; when it was last read, and lastError when a reading failed. Nothing is guessed: a change is null without a reading that far back, so an account read once (readings: 1) shows none yet, and a pace counts only from its since date, the day from which every post is known, and is null when that is one post, or fewer than 5 within a week. TikTok rounds counts from about 10,000 (12,300 or 1.2 million), so a small change in its followers reads as 0 and then as a jump: read it over the range. An Instagram reading lists the latest 12 posts: for an account that publishes more than that in a week, totalPosts tells more than the pace. Facebook gives no follower count and few posts a reading. Costs nothing: it only reads what is saved. ${UNTRUSTED_TEXT_NOTE}`,
     inputSchema: historyInputSchema,
     outputSchema: z.looseObject({
       days: z.number(),
@@ -218,7 +216,7 @@ function historyText(
       { header: "network", value: (row) => row.network },
       { header: "account", value: (row) => row.account },
       { header: "own", value: (row) => row.isOwn },
-      { header: "followers", value: (row) => count(row.followers?.now) },
+      { header: "followers", value: (row) => countText(row.followers?.now) },
       {
         header: "followers in a week",
         value: (row) => changeCell(row.followers?.week),
@@ -233,7 +231,7 @@ function historyText(
       },
       {
         header: "posts on profile",
-        value: (row) => count(row.totalPosts?.now),
+        value: (row) => countText(row.totalPosts?.now),
       },
       {
         header: "posts on profile in the range",
@@ -249,15 +247,15 @@ function historyText(
       },
       {
         header: "average likes",
-        value: (row) => count(row.posts?.averages.likes),
+        value: (row) => countText(row.posts?.averages.likes),
       },
       {
         header: "average comments",
-        value: (row) => count(row.posts?.averages.comments),
+        value: (row) => countText(row.posts?.averages.comments),
       },
       {
         header: "average plays",
-        value: (row) => count(row.posts?.averages.plays),
+        value: (row) => countText(row.posts?.averages.plays),
       },
       {
         header: "days since last post",
@@ -296,10 +294,10 @@ function historyText(
         { header: "network", value: (row) => row.network },
         { header: "date", value: (row) => row.publishedAt.slice(0, 10) },
         { header: "type", value: (row) => row.kind },
-        { header: "likes", value: (row) => count(row.likes) },
-        { header: "comments", value: (row) => count(row.comments) },
-        { header: "shares", value: (row) => count(row.shares) },
-        { header: "plays", value: (row) => count(row.plays) },
+        { header: "likes", value: (row) => countText(row.likes) },
+        { header: "comments", value: (row) => countText(row.comments) },
+        { header: "shares", value: (row) => countText(row.shares) },
+        { header: "plays", value: (row) => countText(row.plays) },
         { header: "url", value: (row) => row.url },
         {
           header: "text",
