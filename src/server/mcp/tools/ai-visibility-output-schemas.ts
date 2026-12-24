@@ -119,7 +119,10 @@ const observation = z.looseObject({
       domain: text,
       own: flag,
       mentioned: flag,
-      cited: flag,
+      cited: flag.describe("The answer links a page on the brand's website."),
+      listingCited: flag.describe(
+        "The answer links the brand's Google listing, recognized by its title.",
+      ),
       firstMention: count.nullable(),
     }),
   ),
@@ -144,6 +147,7 @@ export const aiResultsOutput = z.looseObject({
       answers: count,
       mentions: count,
       citations: count,
+      listingCitations: count,
       positionTotal: count,
       positionCount: count,
     }),
@@ -241,8 +245,14 @@ export const aiTrendOutput = z.looseObject({
   previous: trendPeriod,
   mentions: trendMetric,
   citations: trendMetric,
+  listingCitations: trendMetric,
   engines: z.array(
-    z.looseObject({ engine, mentions: trendMetric, citations: trendMetric }),
+    z.looseObject({
+      engine,
+      mentions: trendMetric,
+      citations: trendMetric,
+      listingCitations: trendMetric,
+    }),
   ),
   runs: z.array(
     z.looseObject({
@@ -250,6 +260,7 @@ export const aiTrendOutput = z.looseObject({
       createdAt: text,
       mentionRate: rate,
       citationRate: rate,
+      listingCitationRate: rate,
       coverage: trendCoverage,
     }),
   ),

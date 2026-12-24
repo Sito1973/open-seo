@@ -232,7 +232,10 @@ export interface AiBrandResult {
   domain: string;
   own: boolean;
   mentioned: boolean;
+  /** The answer cites a page on the brand's website. */
   cited: boolean;
+  /** The answer links the brand's Google listing. */
+  listingCited: boolean;
   /** Character offset of the first mention in the answer, or null. */
   firstMention: number | null;
 }
@@ -255,10 +258,11 @@ export interface AiBrandSummary {
   name: string;
   domain: string;
   own: boolean;
-  /** Answered collections in scope; the denominator for both rates. */
+  /** Answered collections in scope; the denominator for every rate. */
   answers: number;
   mentions: number;
   citations: number;
+  listingCitations: number;
   /** Sum and count of mention positions (1 = named first) in answers naming it. */
   positionTotal: number;
   positionCount: number;
@@ -377,10 +381,12 @@ export interface AiTrend {
   previous: AiTrendPeriod;
   mentions: AiTrendMetric;
   citations: AiTrendMetric;
+  listingCitations: AiTrendMetric;
   engines: {
     engine: AiEngine;
     mentions: AiTrendMetric;
     citations: AiTrendMetric;
+    listingCitations: AiTrendMetric;
   }[];
   /** One point per finished baseline or scheduled run, oldest first. */
   runs: {
@@ -388,6 +394,7 @@ export interface AiTrend {
     createdAt: string;
     mentionRate: number | null;
     citationRate: number | null;
+    listingCitationRate: number | null;
     coverage: AiTrendCoverage;
   }[];
 }

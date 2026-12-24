@@ -17,7 +17,10 @@ const now = new Date("2026-10-21T12:00:00.000Z");
 /** One Google AI Mode run of the given answers, each on its own prompt. */
 async function seedRun(
   createdAt: string,
-  answers: { markdown: string; sources?: string[] }[],
+  answers: {
+    markdown: string;
+    sources?: { url: string; title: string | null }[];
+  }[],
 ) {
   const config =
     (await repo.getConfiguration("project")) ??
@@ -59,12 +62,11 @@ async function seedRun(
         collectedAt: createdAt,
         answerMarkdown: answer.markdown,
       },
-      sources: (answer.sources ?? []).map((url, position) => ({
+      sources: (answer.sources ?? []).map((source, position) => ({
+        ...source,
         id: crypto.randomUUID(),
         observationId: prompts[index].id,
-        url,
-        domain: new URL(url).hostname,
-        title: null,
+        domain: new URL(source.url).hostname,
         position: position + 1,
       })),
       matches: [],
@@ -74,13 +76,19 @@ async function seedRun(
 beforeEach(() => testDb.seedProject());
 
 describe("brandLookupFromTracker", () => {
-  it("counts the last 12 weeks of answers that name the brand or cite its site", async () => {
+  it("counts the last 12 weeks of answers that name the brand, cite its site or link its Google listing", async () => {
     await seedRun("2026-06-01T08:00:00.000Z", [{ markdown: "OpenSEO" }]);
     await seedRun("2026-10-14T08:00:00.000Z", [
       { markdown: "OpenSEO is a good pick." },
       {
         markdown: "Ahrefs, per this guide.",
-        sources: ["https://blog.openseo.so/guide"],
+        sources: [{ url: "https://blog.openseo.so/guide", title: null }],
+      },
+      {
+        markdown: "Semrush, or this one.",
+        sources: [
+          { url: "https://www.google.com/searchviewer/10", title: "OpenSEO" },
+        ],
       },
       { markdown: "Ahrefs and Semrush." },
     ]);
@@ -98,7 +106,7 @@ describe("brandLookupFromTracker", () => {
     );
 
     expect(result.collectedAnswers).toEqual({
-      answers: 3,
+      answers: 4,
       engines: ["google_ai_mode"],
       since: "2026-10-14T08:00:00.000Z",
       truncated: false,
@@ -108,19 +116,20 @@ describe("brandLookupFromTracker", () => {
       {
         platform: "google_ai_mode",
         status: "success",
-        mentions: 2,
+        mentions: 3,
         aiSearchVolume: null,
       },
     ]);
     expect(result.topPages.map((page) => page.url)).toEqual([
       "https://blog.openseo.so/guide",
+      "https://www.google.com/searchviewer/10",
     ]);
     expect(result.shareOfVoice?.entries).toMatchObject([
-      { label: "openseo.so", isTarget: true, mentions: 2 },
+      { label: "openseo.so", isTarget: true, mentions: 3 },
       { label: "Ahrefs", isTarget: false, mentions: 2 },
     ]);
 
-    // The brand name also counts answers that only cite the project's site.
+    // The brand name also counts answers that only link the project's pages.
     const byName = await brandLookupFromTracker(
       {
         projectId: "project",
@@ -131,6 +140,6 @@ describe("brandLookupFromTracker", () => {
       },
       now,
     );
-    expect(byName.totalMentions).toBe(2);
+    expect(byName.totalMentions).toBe(3);
   });
 });

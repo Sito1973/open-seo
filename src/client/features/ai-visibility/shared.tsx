@@ -15,6 +15,7 @@ import {
   listAiResearchKeywords,
 } from "@/serverFunctions/ai-visibility";
 import type {
+  AiBrandResult,
   AiRequestBudget,
   AiRun,
   AiSearchBudget,
@@ -170,6 +171,39 @@ export function AiMatchBadge({
     <Badge variant={value ? "success" : "secondary"}>
       {value ? positive : positive === "Cited" ? "Not cited" : "Not mentioned"}
     </Badge>
+  );
+}
+
+/** What the answer links of a brand: its website, its Google listing or neither. */
+export function AiCitationBadges({
+  brand,
+}: {
+  brand: AiBrandResult | undefined;
+}) {
+  const { cited = false, listingCited = false } = brand ?? {};
+  return (
+    <span className="flex flex-wrap gap-1.5">
+      {(cited || !listingCited) && (
+        <AiMatchBadge value={cited} positive="Cited" />
+      )}
+      {listingCited && <Badge variant="success">Google listing</Badge>}
+    </span>
+  );
+}
+
+/** Answers that link a brand's Google listing, under its website's citations. */
+export function ListingCitations({
+  count,
+  answers,
+}: {
+  count: number;
+  answers: number;
+}) {
+  if (!count) return null;
+  return (
+    <span className="block text-xs text-muted-foreground">
+      Google listing: {count} of {answers}
+    </span>
   );
 }
 

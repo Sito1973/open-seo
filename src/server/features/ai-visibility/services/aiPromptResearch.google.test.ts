@@ -194,6 +194,39 @@ it("ranks Google's candidates by labeled volume, merges duplicates and shows a t
   expect(result.withoutModel?.notes).toEqual([]);
 });
 
+it("marks the business's Google listing as its own source, not as its website", async () => {
+  getTracker.mockResolvedValue({
+    tracker: { locationCode: 2170, languageCode: "es" },
+    brands: [{ own: true, name: "El Asador", domain: "elasador.co" }],
+    prompts: [
+      {
+        id: "p1",
+        text: "¿Dónde comer hamburguesas?",
+        topic: "Hamburguesas",
+        archived: false,
+      },
+    ],
+  });
+  getEvidence.mockResolvedValue({
+    sources: [
+      {
+        observationId: "o1",
+        domain: "www.google.com",
+        url: "https://www.google.com/searchviewer/10?svid=abc",
+        title: "El Asador",
+      },
+    ],
+    matches: [],
+  });
+
+  const result = await researchAiPrompts(input, customer);
+
+  expect(result.prompts.find((prompt) => prompt.tracked)).toMatchObject({
+    sources: [{ own: true }],
+    ownDomainCited: false,
+  });
+});
+
 it("lists what the other sources found, with a note, when a source is not set up", async () => {
   getBrightDataSerp.mockResolvedValue(null);
   getPerformance.mockRejectedValue(new GscNotConnectedError("project"));

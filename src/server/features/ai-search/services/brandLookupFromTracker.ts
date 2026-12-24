@@ -4,6 +4,7 @@ import { markdownToText } from "@/server/features/ai-visibility/providers/datafo
 import { aiBrands } from "@/server/features/ai-visibility/services/aiVisibilityConfiguration";
 import {
   aiMentionSpans,
+  isGoogleListingOf,
   ownedAiDomain,
 } from "@/server/features/ai-visibility/services/aiVisibilityMatching";
 import { resolveResearchTarget } from "@/server/features/ai-search/services/brandLookup";
@@ -26,8 +27,9 @@ import type {
  * Brand Lookup for a self-hosted install without DataForSEO: the same result
  * shape, counted over the AI answers this project's prompt tracker collected
  * in the last 12 weeks. A brand counts in an answer as AI Visibility counts
- * it: its name or domain in the prose, or a cited page on its site. No source
- * reports AI search volume, so every volume field stays null.
+ * it: its name or domain in the prose, a cited page on its site or a link to
+ * its Google listing. No source reports AI search volume, so every volume
+ * field stays null.
  */
 
 const WINDOW_DAYS = 84;
@@ -199,10 +201,11 @@ function mentions(answer: Answer, brand: LookupBrand): boolean {
   const site = brand.site;
   return (
     aiMentionSpans(answer.text, brand.names).length > 0 ||
-    (site !== null &&
-      answer.sources.some((source) =>
-        urlMatchesResearchTarget(source.url, site),
-      ))
+    answer.sources.some(
+      (source) =>
+        (site !== null && urlMatchesResearchTarget(source.url, site)) ||
+        brand.names.some((name) => isGoogleListingOf(source, name)),
+    )
   );
 }
 

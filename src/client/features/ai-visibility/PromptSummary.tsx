@@ -12,7 +12,7 @@ import {
 } from "@/client/components/ui/table";
 import type { AiBrandSummary } from "@/shared/ai-visibility";
 import { DomainFavicon } from "./DomainFavicon";
-import { aiRate } from "./shared";
+import { aiRate, ListingCitations } from "./shared";
 
 // Your brand plus the top three competitors.
 const VISIBLE_BRANDS = 4;
@@ -77,6 +77,10 @@ export function PromptSummary({ summaries }: { summaries: AiBrandSummary[] }) {
                     {brand.citations} of {brand.answers}
                   </p>
                 )}
+                <ListingCitations
+                  count={brand.listingCitations}
+                  answers={brand.answers}
+                />
               </TableCell>
             </TableRow>
           ))}

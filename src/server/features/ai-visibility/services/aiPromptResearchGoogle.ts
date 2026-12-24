@@ -5,6 +5,7 @@ import { projectSearchTracker } from "@/server/features/serp/services/googleCand
 import { AppError } from "@/server/lib/errors";
 import { normalizeAiSuggestion } from "@/shared/ai-prompt-suggestions";
 import type {
+  AiBrand,
   AiPromptCandidateAnswer,
   AiPromptCandidateVolume,
   AiPromptResearchResult,
@@ -18,7 +19,11 @@ import {
   plannerVolumes,
   type PromptCandidate,
 } from "./aiPromptCandidates";
-import { aiPromptIsBranded, ownedAiDomain } from "./aiVisibilityMatching";
+import {
+  aiPromptIsBranded,
+  ownedAiDomain,
+  ownedAiSource,
+} from "./aiVisibilityMatching";
 
 // Prompt Research on a self-hosted server without DataForSEO for other
 // features: DataForSEO's ChatGPT question database has no stand-in, and this
@@ -120,7 +125,7 @@ type LastAnswer = Pick<
 /** Each tracked prompt's newest answer, shortened, with what it said of the brand. */
 async function lastAnswers(
   promptIds: string[],
-  ownDomain: string | null,
+  ownBrand: AiBrand | undefined,
 ): Promise<Map<string, LastAnswer>> {
   const latest = (
     await Promise.all(promptIds.map((id) => repo.getLatestAnswer(id)))
@@ -137,7 +142,7 @@ async function lastAnswers(
           domain,
           url,
           title,
-          own: !!ownDomain && ownedAiDomain(domain, ownDomain),
+          own: !!ownBrand && ownedAiSource({ domain, url, title }, ownBrand),
         }));
       const own = evidence.matches.find(
         (match) => match.observationId === answer.id && match.own,
@@ -156,7 +161,12 @@ async function lastAnswers(
           },
           sources,
           brandMentioned: own?.mentioned ?? false,
-          ownDomainCited: !!own?.cited || sources.some((source) => source.own),
+          ownDomainCited:
+            !!own?.cited ||
+            sources.some(
+              (source) =>
+                !!ownBrand && ownedAiDomain(source.domain, ownBrand.domain),
+            ),
         },
       ];
     }),
@@ -259,7 +269,7 @@ export async function researchAiPromptsFromGoogle(
   const ownBrand = state.brands.find((brand) => brand.own);
   const answers = await lastAnswers(
     ranked.flatMap(({ group }) => group[0].promptId ?? []),
-    ownBrand?.domain ?? null,
+    ownBrand,
   );
   const prompts = ranked.map(({ group, volume }): AiResearchedPrompt => {
     const [lead] = group;

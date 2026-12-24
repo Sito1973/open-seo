@@ -1,7 +1,7 @@
-import { and, desc, eq, gt, inArray, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, like, notInArray, sql } from "drizzle-orm";
 import { reverse } from "remeda";
 import { db } from "@/db";
-import { aiMatches, aiObservations, aiRuns } from "@/db/schema";
+import { aiMatches, aiObservations, aiRuns, aiSources } from "@/db/schema";
 
 /** Finished runs from every trigger created after `since`, oldest first. */
 export async function listTrendRuns(projectId: string, since: string) {
@@ -27,6 +27,7 @@ export async function getTrendObservations(runIds: string[]) {
     rows.push(
       ...(await db
         .select({
+          id: aiObservations.id,
           runId: aiObservations.runId,
           promptId: aiObservations.promptId,
           engine: aiObservations.engine,
@@ -52,6 +53,33 @@ export async function getTrendObservations(runIds: string[]) {
         )
         .where(
           inArray(aiObservations.runId, runIds.slice(offset, offset + 20)),
+        )),
+    );
+  }
+  return rows;
+}
+
+/** The Google links the answers cite, among them business listings. */
+export async function getTrendGoogleLinks(runIds: string[]) {
+  const rows = [];
+  for (let offset = 0; offset < runIds.length; offset += 20) {
+    rows.push(
+      ...(await db
+        .select({
+          observationId: aiSources.observationId,
+          url: aiSources.url,
+          title: aiSources.title,
+        })
+        .from(aiSources)
+        .innerJoin(
+          aiObservations,
+          eq(aiObservations.id, aiSources.observationId),
+        )
+        .where(
+          and(
+            inArray(aiObservations.runId, runIds.slice(offset, offset + 20)),
+            like(aiSources.domain, "%google.%"),
+          ),
         )),
     );
   }

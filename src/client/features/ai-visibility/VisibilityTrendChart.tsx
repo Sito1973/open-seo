@@ -14,7 +14,8 @@ import type { AiTrend } from "@/shared/ai-visibility";
 
 export const trendSeries = [
   { key: "mentionRate", label: "Brand mentions", color: "#2563eb" },
-  { key: "citationRate", label: "Owned citations", color: "#14b8a6" },
+  { key: "citationRate", label: "Website citations", color: "#14b8a6" },
+  { key: "listingCitationRate", label: "Google listing", color: "#f59e0b" },
 ] as const;
 
 const chartConfig: ChartConfig = Object.fromEntries(
@@ -47,13 +48,14 @@ export function VisibilityTrendChart({ trend }: { trend: AiTrend }) {
     time: Date.parse(run.createdAt),
     mentionRate: run.mentionRate,
     citationRate: run.citationRate,
+    listingCitationRate: run.listingCitationRate,
     collected: `${run.coverage.answered} of ${run.coverage.expected} answers collected`,
   }));
   return (
     <ChartContainer
       config={chartConfig}
       className="h-[220px]"
-      aria-label="Daily brand mention and owned citation rate"
+      aria-label="Daily brand mention, website citation and Google listing rate"
     >
       <LineChart data={data} margin={{ left: 0, right: 12, top: 8, bottom: 0 }}>
         <ChartGrid />
@@ -82,20 +84,16 @@ export function VisibilityTrendChart({ trend }: { trend: AiTrend }) {
             />
           }
         />
-        <Line
-          type="monotone"
-          dataKey="mentionRate"
-          stroke="var(--color-mentionRate)"
-          strokeWidth={2}
-          dot={data.length < 40}
-        />
-        <Line
-          type="monotone"
-          dataKey="citationRate"
-          stroke="var(--color-citationRate)"
-          strokeWidth={2}
-          dot={data.length < 40}
-        />
+        {trendSeries.map((series) => (
+          <Line
+            key={series.key}
+            type="monotone"
+            dataKey={series.key}
+            stroke={`var(--color-${series.key})`}
+            strokeWidth={2}
+            dot={data.length < 40}
+          />
+        ))}
       </LineChart>
     </ChartContainer>
   );

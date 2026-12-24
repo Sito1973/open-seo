@@ -24,7 +24,7 @@ import {
 import { EngineLabel } from "./EngineLabel";
 import { PromptActionsMenu } from "./PromptActions";
 import { RenameTopicDialog } from "./RenameTopicDialog";
-import { aiRate } from "./shared";
+import { aiRate, ListingCitations } from "./shared";
 import type { AiTrackerPatch } from "@/types/schemas/ai-visibility";
 
 export function PromptInventory({
@@ -82,7 +82,7 @@ export function PromptInventory({
             <TableHead className="w-full">Prompts by topic</TableHead>
             <TableHead>Engines</TableHead>
             <TableHead>Brand mentions</TableHead>
-            <TableHead>Owned citations</TableHead>
+            <TableHead>Website citations</TableHead>
             <TableHead>
               <span className="sr-only">Manage tracking</span>
             </TableHead>
@@ -351,9 +351,11 @@ function PromptRate({
         row.answerStatus === "answered" &&
         row.brands.some((brand) => brand.own),
     ) ?? [];
-  const count = eligible.filter((row) =>
-    row.brands.some((brand) => brand.own && brand[kind]),
-  ).length;
+  const answersWith = (fact: "mentioned" | "cited" | "listingCited") =>
+    eligible.filter((row) =>
+      row.brands.some((brand) => brand.own && brand[fact]),
+    ).length;
+  const count = answersWith(kind);
   return (
     <span
       className="flex flex-col text-sm tabular-nums"
@@ -368,6 +370,12 @@ function PromptRate({
         <span className="text-xs text-muted-foreground">
           {count} of {eligible.length}
         </span>
+      )}
+      {kind === "cited" && (
+        <ListingCitations
+          count={answersWith("listingCited")}
+          answers={eligible.length}
+        />
       )}
     </span>
   );

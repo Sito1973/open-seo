@@ -26,6 +26,7 @@ import {
 } from "@/shared/ai-visibility";
 import { DomainFavicon } from "./DomainFavicon";
 import {
+  AiCitationBadges,
   AiLoading,
   AiMatchBadge,
   AiQueryError,
@@ -193,7 +194,8 @@ function AnswerEvidence({ answer }: { answer: AiAnswer }) {
             <TabsContent value="brands" className="space-y-3">
               <p className="text-xs text-muted-foreground">
                 Mentions appear in the answer text. Citations link to the
-                brand’s domain.
+                brand’s website; Google listing means the answer links the
+                business’s listing on Google.
               </p>
               {!answer.observation.brands.length && (
                 <p className="text-sm text-muted-foreground">
@@ -222,7 +224,7 @@ function AnswerEvidence({ answer }: { answer: AiAnswer }) {
                     {answered && (
                       <div className="flex flex-wrap gap-1.5">
                         <AiMatchBadge value={brand.mentioned} />
-                        <AiMatchBadge value={brand.cited} positive="Cited" />
+                        <AiCitationBadges brand={brand} />
                       </div>
                     )}
                     {spans.length > 0 && answer.answerText && (

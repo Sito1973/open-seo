@@ -140,7 +140,7 @@ export const aiResultsSchema = aiProjectSchema.extend({
     .boolean()
     .default(false)
     .describe(
-      "Use false for the initial review, overall sources and branded diagnostics. True restricts rows to answers where a competitor appears and your brand is absent; an empty gap subset does not mean answer details are missing.",
+      "Use false for the initial review, overall sources and branded diagnostics. True restricts rows to answers where a competitor appears (named, or its website or Google listing linked) and your brand does not; an empty gap subset does not mean answer details are missing.",
     ),
   branded: z.enum(["all", "neutral", "branded"]).default("neutral"),
   cursor: z

@@ -192,9 +192,9 @@ export function CitationsTab({
 
 const OWNERSHIP_ITEMS = [
   { value: "all", label: "All ownership" },
-  { value: "own", label: "Your domains" },
-  { value: "competitor", label: "Competitor domains" },
-  { value: "other", label: "Third-party domains" },
+  { value: "own", label: "Yours" },
+  { value: "competitor", label: "Competitors" },
+  { value: "other", label: "Third parties" },
 ] as const;
 
 function SourcesTable({
@@ -279,7 +279,7 @@ function SourceRow({
         </TableCell>
         <TableCell className="whitespace-nowrap text-xs">
           {row.ownership === "own"
-            ? "Your domain"
+            ? "Yours"
             : row.ownership === "competitor"
               ? "Competitor"
               : "Third party"}

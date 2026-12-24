@@ -8,7 +8,10 @@ import {
 } from "./aiVisibilityResults";
 import { configuration } from "./aiVisibilityTestFixtures";
 import { exportAiData } from "./aiVisibilityExport";
-import { getTrendObservations } from "../repositories/aiVisibilityTrendRepository";
+import {
+  getTrendGoogleLinks,
+  getTrendObservations,
+} from "../repositories/aiVisibilityTrendRepository";
 
 const { testDb } = await vi.hoisted(async () => {
   const { createAiVisibilityTestDb } = await import("../aiVisibilityTestDb");
@@ -30,6 +33,8 @@ type Answer = {
   mentioned?: string[];
   cited?: string[];
   sources?: string[];
+  /** Titles of the Google listings it links. */
+  listings?: string[];
 };
 
 /** One run of the given answers, each on its own prompt. */
@@ -78,12 +83,17 @@ async function seedRun(
       values: answer.failed
         ? { status: "failed", error: "Provider failed" }
         : { status: "completed", answerMarkdown: answer.markdown ?? null },
-      sources: (answer.sources ?? []).map((url, position) => ({
+      sources: [
+        ...(answer.sources ?? []).map((url) => ({ url, title: null })),
+        ...(answer.listings ?? []).map((title) => ({
+          url: `https://www.google.com/searchviewer/10?svid=${encodeURIComponent(title)}`,
+          title,
+        })),
+      ].map((source, position) => ({
+        ...source,
         id: crypto.randomUUID(),
         observationId: id,
-        url,
-        domain: new URL(url).hostname,
-        title: null,
+        domain: new URL(source.url).hostname,
         position: position + 1,
       })),
       matches: answer.failed
@@ -146,6 +156,22 @@ describe("AI visibility results", () => {
     ]);
   });
 
+  it("counts a link to a brand's Google listing apart from its website", async () => {
+    await seedRun("baseline", [
+      { markdown: "a", cited: ["OpenSEO"] },
+      { markdown: "b", listings: ["OpenSEO | SEO toolkit", "Ahrefs"] },
+    ]);
+    const results = await loadAiResults({
+      ...query,
+      includeHistory: false,
+      competitorGap: false,
+    });
+    expect(results.summaries).toMatchObject([
+      { domain: "openseo.so", answers: 2, citations: 1, listingCitations: 1 },
+      { domain: "ahrefs.com", answers: 2, citations: 0, listingCitations: 1 },
+    ]);
+  });
+
   it("reads the latest scheduled run by default, not a newer manual check", async () => {
     const baseline = await seedRun("baseline", [{ markdown: "x" }]);
     await seedRun("manual", [{ markdown: "y" }], "2026-09-06T12:00:00.000Z");
@@ -162,13 +188,18 @@ describe("AI visibility results", () => {
       { markdown: "Ahrefs", mentioned: ["Ahrefs"] },
       { markdown: "Ahrefs, OpenSEO", mentioned: ["Ahrefs", "OpenSEO"] },
       { markdown: "Something else" },
+      { markdown: "Ahrefs", mentioned: ["Ahrefs"], listings: ["OpenSEO"] },
+      { markdown: "This one", listings: ["Ahrefs"] },
     ]);
     const results = await loadAiResults({
       ...query,
       includeHistory: false,
       competitorGap: true,
     });
-    expect(results.rows.map((row) => row.prompt)).toEqual(["Question 0?"]);
+    expect(results.rows.map((row) => row.prompt)).toEqual([
+      "Question 0?",
+      "Question 4?",
+    ]);
   });
 
   it("groups cited pages by owner across answers", async () => {
@@ -198,6 +229,25 @@ describe("AI visibility results", () => {
     ]);
   });
 
+  it("gives a domain whose pages have different owners one row per ownership", async () => {
+    await seedRun("baseline", [
+      { markdown: "a", listings: ["OpenSEO", "Ahrefs", "Another tool"] },
+      { markdown: "b", listings: ["OpenSEO"] },
+    ]);
+    const sources = await loadAiSources({
+      ...query,
+      includeHistory: false,
+      competitorGap: false,
+      groupBy: "domain",
+      ownership: "all",
+    });
+    expect(sources.rows).toMatchObject([
+      { domain: "www.google.com", ownership: "own", answerCount: 2 },
+      { domain: "www.google.com", ownership: "competitor", answerCount: 1 },
+      { domain: "www.google.com", ownership: "other", answerCount: 1 },
+    ]);
+  });
+
   it("works out where each mentioned brand appears in the open answer", async () => {
     const runId = await seedRun("baseline", [
       { markdown: "Use **OpenSEO**.", mentioned: ["OpenSEO"] },
@@ -222,6 +272,24 @@ describe("AI visibility trend reads", () => {
     expect(await getTrendObservations([runId])).toMatchObject([
       { promptId: "prompt-0", hasAnswer: 1, mentioned: true, cited: false },
       { promptId: "prompt-1", hasAnswer: 0, mentioned: false, cited: false },
+    ]);
+  });
+
+  it("reads the Google links of the given runs only", async () => {
+    const runId = await seedRun("baseline", [
+      {
+        markdown: "a",
+        sources: ["https://openseo.so/pricing"],
+        listings: ["OpenSEO"],
+      },
+    ]);
+    await seedRun(
+      "manual",
+      [{ markdown: "b", listings: ["Ahrefs"] }],
+      "2026-09-06T12:00:00.000Z",
+    );
+    expect(await getTrendGoogleLinks([runId])).toMatchObject([
+      { observationId: `${runId}:prompt-0`, title: "OpenSEO" },
     ]);
   });
 });

@@ -155,15 +155,13 @@ function TrendSummary({ trend }: { trend: AiTrend }) {
     {
       key: "all",
       label: <span className="font-medium">All engines</span>,
-      mentions: trend.mentions,
-      citations: trend.citations,
+      metrics: [trend.mentions, trend.citations, trend.listingCitations],
     },
     ...(trend.engines.length > 1
       ? trend.engines.map((row) => ({
           key: row.engine,
           label: <EngineLabel engine={row.engine} />,
-          mentions: row.mentions,
-          citations: row.citations,
+          metrics: [row.mentions, row.citations, row.listingCitations],
         }))
       : []),
   ];
@@ -173,14 +171,15 @@ function TrendSummary({ trend }: { trend: AiTrend }) {
         <TableRow>
           <TableHead />
           <TableHead>Brand mentions</TableHead>
-          <TableHead>Owned citations</TableHead>
+          <TableHead>Website citations</TableHead>
+          <TableHead>Google listing</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {rows.map((row) => (
           <TableRow key={row.key}>
             <TableCell>{row.label}</TableCell>
-            {[row.mentions, row.citations].map((metric, index) => (
+            {row.metrics.map((metric, index) => (
               <TableCell key={index}>
                 <span className="flex items-baseline gap-2 tabular-nums">
                   <span

@@ -7,7 +7,7 @@ import {
   type AiRun,
 } from "@/shared/ai-visibility";
 import { EngineLabel } from "./EngineLabel";
-import { aiDate, AiMatchBadge } from "./shared";
+import { AiCitationBadges, aiDate, AiMatchBadge } from "./shared";
 
 export interface PromptExecution {
   observation: AiObservationRow;
@@ -41,7 +41,7 @@ export function PromptExecutions({
         <span>Date</span>
         <span>Engine</span>
         <span>Brand mentioned</span>
-        <span>Owned citation</span>
+        <span>Brand cited</span>
       </div>
       <ul
         className="max-h-64 overflow-y-auto sm:max-h-44"
@@ -81,10 +81,7 @@ export function PromptExecutions({
                 {answered ? (
                   <>
                     <AiMatchBadge value={own?.mentioned ?? false} />
-                    <AiMatchBadge
-                      value={own?.cited ?? false}
-                      positive="Cited"
-                    />
+                    <AiCitationBadges brand={own} />
                   </>
                 ) : (
                   <Badge

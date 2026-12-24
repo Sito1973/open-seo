@@ -3,6 +3,7 @@ import type { ParsedAiAnswer } from "../providers/dataforseoEvidence";
 import {
   aiMentionSpans,
   aiPromptIsBranded,
+  isGoogleListingOf,
   matchAiBrand,
   ownedAiDomain,
 } from "./aiVisibilityMatching";
@@ -78,6 +79,42 @@ describe("brand citations", () => {
       );
     },
   );
+});
+
+describe("Google listings", () => {
+  const viewer = "https://www.google.com/searchviewer/10?svid=abc";
+  it.each([
+    ["El Asador & Parrilla", viewer, "EL ASADOR Y PARRILLA"],
+    ["El Asador", viewer, "El Asador | Steakhouse"],
+    ["El Asador", "https://www.google.com.co/maps/place/x", "El Asador - Bar"],
+    ["Café Norte", "https://maps.google.com/?cid=12", "Cafe Norte – Centro"],
+    [
+      "Pan, Café y Vino",
+      "https://www.google.com/search?q=pan&kgmid=/g/1abc",
+      "Pan, Café and Vino, bakery",
+    ],
+  ])("recognizes %s at %s titled %s", (name, url, title) => {
+    expect(isGoogleListingOf({ url, title }, name)).toBe(true);
+  });
+  it.each([
+    ["a name inside another", "Parrilla", viewer, "El Asador & Parrilla"],
+    ["a similar name", "El Asador y Carbón", viewer, "El Asador & Parrilla"],
+    ["a link with no title", "El Asador", viewer, null],
+    [
+      "a plain search for the name",
+      "El Asador",
+      "https://www.google.com/search?q=El+Asador",
+      "El Asador",
+    ],
+    [
+      "a host that only looks like Google",
+      "El Asador",
+      "https://google.com.evil.example/maps/place/x",
+      "El Asador",
+    ],
+  ])("does not take %s for the brand's listing", (_, name, url, title) => {
+    expect(isGoogleListingOf({ url, title }, name)).toBe(false);
+  });
 });
 
 describe("branded prompt cohort", () => {

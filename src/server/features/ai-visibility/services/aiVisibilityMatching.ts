@@ -1,11 +1,55 @@
 import { sort } from "remeda";
-import type { AiBrand } from "@/shared/ai-visibility";
+import type { AiBrand, AiSource } from "@/shared/ai-visibility";
 import type { ParsedAiAnswer } from "../providers/dataforseoEvidence";
 
 export function ownedAiDomain(hostname: string, owned: string): boolean {
   const host = hostname.toLowerCase().replace(/^www\./, "");
   const domain = owned.toLowerCase().replace(/^www\./, "");
   return !!domain && (host === domain || host.endsWith(`.${domain}`));
+}
+
+// How answers link a business's Google listing: Google's own viewer, Maps, or a
+// search opened on it. The link holds Google's id of the listing, not its name,
+// so only the title says whose it is.
+const GOOGLE_LISTING_URL =
+  /^https?:\/\/(?:www\.|maps\.)?google(?:\.[a-z]{2,3}){1,2}\/(?:searchviewer\b|maps\b|(?:search)?\?(?:.*&)?(?:kgmid|ludocid|cid)=)/i;
+
+/** A name without case, accents, spaces or punctuation. "&" and "and" read as "y". */
+function nameKey(name: string): string {
+  return name
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/&|\band\b/g, "y")
+    .replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+/**
+ * Whether a source is a brand's Google listing: its title is the brand's name,
+ * alone or before a slogan, category or city ("El Asador | Steakhouse"). A name
+ * found anywhere else in the title is another business. The text before every
+ * separator counts, since a name can hold a comma itself.
+ */
+export function isGoogleListingOf(
+  { url, title }: Pick<AiSource, "url" | "title">,
+  brandName: string,
+): boolean {
+  const name = nameKey(brandName);
+  if (!name || !title || !GOOGLE_LISTING_URL.test(url)) return false;
+  return [...title.matchAll(/\s[|–-]\s|,|$/g)].some(
+    (separator) => nameKey(title.slice(0, separator.index)) === name,
+  );
+}
+
+/** Whether a source is a brand's own: a page on its website or its Google listing. */
+export function ownedAiSource(
+  source: Pick<AiSource, "url" | "domain" | "title">,
+  brand: Pick<AiBrand, "name" | "domain">,
+): boolean {
+  return (
+    ownedAiDomain(source.domain, brand.domain) ||
+    isGoogleListingOf(source, brand.name)
+  );
 }
 
 export function aiMentionSpans(

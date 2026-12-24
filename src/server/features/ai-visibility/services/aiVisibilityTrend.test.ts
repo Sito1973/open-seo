@@ -7,6 +7,7 @@ import { loadAiTrend } from "./aiVisibilityTrend";
 const mocks = vi.hoisted(() => ({
   listTrendRuns: vi.fn(),
   getTrendObservations: vi.fn(),
+  getTrendGoogleLinks: vi.fn(),
 }));
 vi.mock("../repositories/aiVisibilityTrendRepository", () => mocks);
 
@@ -32,6 +33,7 @@ function answer(
   overrides: Partial<Row> = {},
 ): Row {
   return {
+    id: `${runId}:${promptId}`,
     runId,
     promptId,
     engine: "chatgpt",
@@ -54,6 +56,7 @@ const failed = (runId: string, promptId: string) =>
   });
 
 beforeEach(() => {
+  mocks.getTrendGoogleLinks.mockResolvedValue([]);
   vi.useFakeTimers({ now: new Date("2026-10-01T12:00:00.000Z") });
 });
 afterEach(() => {
@@ -90,6 +93,29 @@ describe("loadAiTrend", () => {
     });
     // Run points use the same matched cells, so the added prompt stays out.
     expect(trend.runs.map((point) => point.mentionRate)).toEqual([0, 100, 50]);
+  });
+
+  it("follows links to the brand's Google listing apart from its website", async () => {
+    mocks.listTrendRuns.mockResolvedValue([run("old", 10), run("new", 1)]);
+    mocks.getTrendObservations.mockResolvedValue([
+      answer("old", "a", false, { cited: true }),
+      answer("new", "a", false),
+    ]);
+    mocks.getTrendGoogleLinks.mockResolvedValue([
+      {
+        observationId: "new:a",
+        url: "https://www.google.com/searchviewer/10?svid=abc",
+        title: "OpenSEO | SEO toolkit",
+      },
+    ]);
+
+    const trend = await loadAiTrend(input);
+
+    expect(trend.citations).toMatchObject({ current: 0, previous: 100 });
+    expect(trend.listingCitations).toMatchObject({ current: 100, previous: 0 });
+    expect(trend.runs.map((point) => point.listingCitationRate)).toEqual([
+      0, 100,
+    ]);
   });
 
   it("does not count failed collections as lost visibility", async () => {

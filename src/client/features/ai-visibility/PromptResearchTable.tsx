@@ -86,7 +86,7 @@ const promptColumns: ColumnDef<AiResearchedPrompt>[] = [
             ? `${prompt.sources.length} ${prompt.sources.length === 1 ? "source" : "sources"}`
             : "No sources"}
         </span>
-        {prompt.ownDomainCited && (
+        {prompt.sources.some((source) => source.own) && (
           <Badge variant="success" size="sm" className="ml-2">
             You
           </Badge>

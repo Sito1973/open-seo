@@ -11,25 +11,43 @@ import {
   type AiTrendInput,
 } from "@/types/schemas/ai-visibility";
 import {
+  getTrendGoogleLinks,
   getTrendObservations,
   listTrendRuns,
 } from "../repositories/aiVisibilityTrendRepository";
+import { isGoogleListingOf } from "./aiVisibilityMatching";
 
 /** Below this share of planned answers collected in either period, hide the change. */
 const MIN_COVERAGE = 0.9;
 const DAY_MS = 86_400_000;
 
-type TrendRow = Awaited<ReturnType<typeof getTrendObservations>>[number];
+type TrendRow = Awaited<ReturnType<typeof loadTrendRows>>[number];
 interface Tally {
   answers: number;
   mentions: number;
   citations: number;
+  listingCitations: number;
 }
 interface Cell extends Tally {
   engine: AiEngine;
 }
 type Cells = Map<string, Cell>;
 type Rate = (tally: Tally) => number | null;
+
+/** Answers with whether each links the own brand's Google listing. */
+async function loadTrendRows(runIds: string[]) {
+  const [rows, googleLinks] = await Promise.all([
+    getTrendObservations(runIds),
+    getTrendGoogleLinks(runIds),
+  ]);
+  const linksByAnswer = groupByProp(googleLinks, "observationId");
+  return rows.map((row) => ({
+    ...row,
+    listingCited: (linksByAnswer[row.id] ?? []).some((link) =>
+      isGoogleListingOf(link, row.brandName ?? ""),
+    ),
+  }));
+}
 
 function answered(row: TrendRow) {
   return row.status === "completed" && row.hasAnswer === 1;
@@ -55,16 +73,19 @@ function addAnswer(tally: Tally, row: TrendRow) {
   tally.answers++;
   if (row.mentioned) tally.mentions++;
   if (row.cited) tally.citations++;
+  if (row.listingCited) tally.listingCitations++;
 }
 
 function emptyTally(): Tally {
-  return { answers: 0, mentions: 0, citations: 0 };
+  return { answers: 0, mentions: 0, citations: 0, listingCitations: 0 };
 }
 
 const mentionRate: Rate = (c) =>
   c.answers ? (c.mentions / c.answers) * 100 : null;
 const citationRate: Rate = (c) =>
   c.answers ? (c.citations / c.answers) * 100 : null;
+const listingCitationRate: Rate = (c) =>
+  c.answers ? (c.listingCitations / c.answers) * 100 : null;
 
 /**
  * A cell is one prompt, engine, collection market and own-brand identity.
@@ -93,10 +114,12 @@ function rates(cells: Cells, rate: Rate) {
   return result;
 }
 
-/** Cells with a rate in both periods. */
-function matchedKeys(current: Cells, previous: Cells, rate: Rate) {
-  const before = rates(previous, rate);
-  return new Set([...rates(current, rate).keys()].filter((k) => before.has(k)));
+/** Cells answered in both periods: the same ones for every rate. */
+function matchedKeys(current: Cells, previous: Cells) {
+  const before = rates(previous, mentionRate);
+  return new Set(
+    [...rates(current, mentionRate).keys()].filter((k) => before.has(k)),
+  );
 }
 
 function mean(values: number[]) {
@@ -174,7 +197,7 @@ export async function loadAiTrend(input: AiTrendInput): Promise<AiTrend> {
   const start = new Date(end - 2 * input.days * DAY_MS).toISOString();
   const runs = await listTrendRuns(input.projectId, start);
   const rowsByRun = groupByProp(
-    await getTrendObservations(runs.map((run) => run.id)),
+    await loadTrendRows(runs.map((run) => run.id)),
     "runId",
   );
   const periods = {
@@ -203,11 +226,14 @@ export async function loadAiTrend(input: AiTrendInput): Promise<AiTrend> {
   const { current, previous } = periods;
   const mentions = metric(current.cells, previous.cells, mentionRate);
   const citations = metric(current.cells, previous.cells, citationRate);
-  const status = comparison(
-    current.coverage,
-    previous.coverage,
-    Math.max(mentions.matchedCells, citations.matchedCells),
+  const listingCitations = metric(
+    current.cells,
+    previous.cells,
+    listingCitationRate,
   );
+  // The chart uses the same matched cells as the comparison.
+  const matched = matchedKeys(current.cells, previous.cells);
+  const status = comparison(current.coverage, previous.coverage, matched.size);
   // Rates stay visible in every state; only a fair comparison shows a change.
   const shown = (value: AiTrendMetric) => ({
     ...value,
@@ -218,11 +244,6 @@ export async function loadAiTrend(input: AiTrendInput): Promise<AiTrend> {
       (cell) => cell.engine,
     ),
   );
-  // The chart uses the same matched cells as the comparison.
-  const matched = {
-    mention: matchedKeys(current.cells, previous.cells, mentionRate),
-    citation: matchedKeys(current.cells, previous.cells, citationRate),
-  };
   return {
     days: input.days,
     comparison: status,
@@ -234,6 +255,7 @@ export async function loadAiTrend(input: AiTrendInput): Promise<AiTrend> {
     previous: { start, end: split, coverage: previous.coverage },
     mentions: shown(mentions),
     citations: shown(citations),
+    listingCitations: shown(listingCitations),
     engines: aiEngineSchema.options
       .filter((engine) => engines.has(engine))
       .map((engine) => {
@@ -243,13 +265,15 @@ export async function loadAiTrend(input: AiTrendInput): Promise<AiTrend> {
           engine,
           mentions: shown(metric(now, before, mentionRate)),
           citations: shown(metric(now, before, citationRate)),
+          listingCitations: shown(metric(now, before, listingCitationRate)),
         };
       }),
     runs: runRows.map(({ run, coverage, keyed }) => ({
       runId: run.id,
       createdAt: run.createdAt,
-      mentionRate: runRate(keyed, matched.mention, mentionRate),
-      citationRate: runRate(keyed, matched.citation, citationRate),
+      mentionRate: runRate(keyed, matched, mentionRate),
+      citationRate: runRate(keyed, matched, citationRate),
+      listingCitationRate: runRate(keyed, matched, listingCitationRate),
       coverage,
     })),
   };

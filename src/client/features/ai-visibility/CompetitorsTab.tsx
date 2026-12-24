@@ -18,7 +18,7 @@ import {
 } from "@/client/components/ui/table";
 import { DomainFavicon } from "./DomainFavicon";
 import { SuggestedCompetitors } from "./SuggestedCompetitors";
-import { AiQueryError, aiVisibilityKey } from "./shared";
+import { AiQueryError, aiVisibilityKey, ListingCitations } from "./shared";
 
 export function CompetitorsTab({
   projectId,
@@ -116,6 +116,10 @@ export function CompetitorsTab({
                 </TableCell>
                 <TableCell>
                   {summary ? share(summary.citations, summary.answers) : "—"}
+                  <ListingCitations
+                    count={summary?.listingCitations ?? 0}
+                    answers={summary?.answers ?? 0}
+                  />
                 </TableCell>
                 <TableCell>
                   {summary?.positionCount

@@ -5,6 +5,7 @@ import {
 } from "@/shared/ai-visibility-results";
 import type {
   AiAnswer,
+  AiBrandResult,
   AiObservationRow,
   AiResults,
   AiRun,
@@ -23,7 +24,11 @@ import {
 import type { ObservationWithPrompt } from "../repositories/AiVisibilityRepository";
 import { markdownToText } from "../providers/dataforseoEvidence";
 import { AiVisibilityError } from "./aiVisibilityErrors";
-import { aiMentionSpans, ownedAiDomain } from "./aiVisibilityMatching";
+import {
+  aiMentionSpans,
+  isGoogleListingOf,
+  ownedAiSource,
+} from "./aiVisibilityMatching";
 
 export function aiRunView(
   run: RunRow,
@@ -78,10 +83,17 @@ function rowsFor(
       own: m.own,
       mentioned: m.mentioned,
       cited: m.cited,
+      // Read from the saved sources, so every past check has it too.
+      listingCited: (sources[o.id] ?? []).some((source) =>
+        isGoogleListingOf(source, m.name),
+      ),
       firstMention: m.firstMention,
     })),
   }));
 }
+
+const appears = (brand: AiBrandResult) =>
+  brand.mentioned || brand.cited || brand.listingCited;
 
 async function loadAiResultSet(rawInput: AiResultsInput) {
   const input = {
@@ -125,15 +137,12 @@ async function loadAiResultSet(rawInput: AiResultsInput) {
   );
   const evidence = await repo.getEvidence(scoped.map((o) => o.id));
   const rows = rowsFor(scoped, evidence);
-  // A gap: a competitor appears where your brand is neither named nor cited.
+  // A gap: a competitor appears where your brand does not.
   const filtered = input.competitorGap
     ? rows.filter((row) => {
         const own = row.brands.find((b) => b.own);
         return (
-          !!own &&
-          !own.mentioned &&
-          !own.cited &&
-          row.brands.some((b) => !b.own && (b.mentioned || b.cited))
+          !!own && !appears(own) && row.brands.some((b) => !b.own && appears(b))
         );
       })
     : rows;
@@ -297,17 +306,17 @@ export async function loadAiSources(input: AiSourcesInput): Promise<AiSources> {
   for (const source of evidence.sources) {
     const answer = observed.get(source.observationId);
     if (answer?.answerStatus !== "answered") continue;
-    const own = answer.brands.find((b) => b.own);
-    const ownership =
-      own && ownedAiDomain(source.domain, own.domain)
-        ? "own"
-        : answer.brands.some(
-              (b) => !b.own && ownedAiDomain(source.domain, b.domain),
-            )
-          ? "competitor"
-          : "other";
+    const owners = answer.brands.filter((b) => ownedAiSource(source, b));
+    const ownership = owners.some((b) => b.own)
+      ? "own"
+      : owners.length
+        ? "competitor"
+        : "other";
     if (input.ownership !== "all" && input.ownership !== ownership) continue;
-    const key = input.groupBy === "domain" ? source.domain : source.url;
+    // A domain's pages can have different owners (www.google.com holds every
+    // business's listing), so it gets one row per ownership.
+    const key =
+      input.groupBy === "domain" ? `${source.domain} ${ownership}` : source.url;
     const group = groups.get(key) ?? {
       row: {
         key,

@@ -95,8 +95,8 @@ function CollectedAnswersNote({
       {collected.engines.map(formatPlatformLabel).join(", ")}
       {since ? ` since ${since}` : null}
       {collected.truncated ? " (the latest 50 checks)" : null}. A mention is an
-      answer that names the brand or cites its site. No AI search volume: no
-      source reports it.
+      answer that names the brand, cites its site or links its Google listing.
+      No AI search volume: no source reports it.
     </p>
   );
 }
