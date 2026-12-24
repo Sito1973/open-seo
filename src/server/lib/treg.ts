@@ -12,8 +12,8 @@ import {
 } from "@/shared/selfhost-checks";
 
 // treg (https://treg.to) resells, call by call, data OpenSEO has no other
-// source for: a competitor's Instagram, and the ads a Facebook page runs from
-// the Meta Ad Library. It bills the operator's prepaid treg balance, so it
+// source for: competitors' Instagram, TikTok, Facebook and Google posts, and
+// the ads a Facebook page runs from the Meta Ad Library. It bills the operator's prepaid treg balance, so it
 // runs on self-hosted installs only, with or without DataForSEO. The URL is a
 // fixed provider host, so no SSRF screening applies.
 const CALL_URL = "https://treg.to/call/";
@@ -185,14 +185,17 @@ export async function callTreg<T>(
   input: {
     /** A treg catalog tool id, such as treg.instagram.user.profile. */
     tool: string;
-    body: Record<string, unknown>;
     schema: z.ZodType<T>;
     /**
      * Pay one provider only instead of trying the next one on a miss: for
      * routed tools where every provider bills a miss.
      */
     singleProvider?: boolean;
-  },
+  } & (
+    | { body: Record<string, unknown> }
+    // For the catalog tools that take a GET request.
+    | { query: Record<string, string> }
+  ),
 ): Promise<{ data: T; charge: TregCharge }> {
   const limitMicro = await monthlyLimitMicro();
   if (limitMicro === null) {
@@ -218,16 +221,21 @@ export async function callTreg<T>(
 
   let response: Response;
   try {
-    response = await fetch(`${CALL_URL}${input.tool}`, {
-      method: "POST",
+    const isQuery = "query" in input;
+    const search = isQuery ? `?${new URLSearchParams(input.query)}` : "";
+    response = await fetch(`${CALL_URL}${input.tool}${search}`, {
+      method: isQuery ? "GET" : "POST",
       headers: {
-        "Content-Type": "application/json",
+        ...(isQuery ? {} : { "Content-Type": "application/json" }),
         // A header, so the key stays out of logged URLs.
         "X-Treg-Token": apiKey,
+        // Else treg may answer from its archive of the same question, while
+        // the tools promise a live read.
+        "Cache-Control": "no-cache",
         "X-Treg-Route-Max-Cost": String(CALL_CEILING_MICRO / MICRO_PER_USD),
         ...(input.singleProvider ? { "X-Treg-Route-Waterfall": "0" } : {}),
       },
-      body: JSON.stringify(input.body),
+      body: isQuery ? undefined : JSON.stringify(input.body),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch (error) {

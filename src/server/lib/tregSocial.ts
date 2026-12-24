@@ -1,41 +1,21 @@
 import { z } from "zod";
 import { AppError } from "@/server/lib/errors";
 import { callTreg } from "@/server/lib/treg";
+import {
+  count,
+  flag,
+  idText,
+  recipeAnswer,
+  text,
+  textList,
+} from "@/server/lib/tregFields";
 
-// The four treg catalog tools OpenSEO calls, each read into the fields its
-// MCP tool returns. The three treg.* tools are routed: treg picks a provider
+// Competitors' Instagram profiles and Meta ads from treg's catalog, each read
+// into the fields its MCP tool returns; tregSocialPosts.ts reads TikTok,
+// Facebook and reel plays. The three treg.* tools are routed: treg picks a provider
 // and answers {output, raw}. `output` is treg's own contract, the same from
 // every provider, so only it is read. The Meta Ad Library tool answers in its
 // provider's own format.
-
-// A field a provider leaves out, or sends in another type, reads as null: one
-// odd field must not fail a call that is already paid for.
-const text = z
-  .string()
-  .nullish()
-  .catch(null)
-  .transform((value) => value ?? null);
-const count = z
-  .number()
-  .nullish()
-  .catch(null)
-  .transform((value) => value ?? null);
-const flag = z
-  .boolean()
-  .nullish()
-  .catch(null)
-  .transform((value) => value ?? null);
-/** An id a provider may send as a number. */
-const idText = z
-  .union([z.string(), z.number()])
-  .nullish()
-  .catch(null)
-  .transform((value) => (value == null ? null : String(value)));
-const textList = z
-  .array(z.string())
-  .nullish()
-  .catch(null)
-  .transform((value) => value ?? []);
 
 const RESERVED_INSTAGRAM_PATHS = new Set([
   "p",
@@ -219,47 +199,43 @@ export async function searchInstagramAccounts(apiKey: string, query: string) {
   };
 }
 
-const adsSchema = z.object({
-  // The provider's notes: which page a name or URL matched, or that none did.
-  meta: z.object({ warnings: textList }).nullish().catch(null),
-  rows: z.array(
-    z.object({
-      ad_archive_id: idText,
-      ad_url: text,
-      page_id: idText,
-      page_name: text,
-      page_url: text,
-      page_likes: count,
-      title: text,
-      body: text,
-      cta: text,
-      link_url: text,
-      link_caption: text,
-      display_format: text,
-      start_date: text,
-      end_date: text,
-      is_active: flag,
-      platforms: textList,
-      same_creative_ads: count,
-      images: textList,
-      videos: textList,
-      cards: z
-        .array(
-          z.object({
-            title: text,
-            body: text,
-            cta: text,
-            link_url: text,
-            image: text,
-            video: text,
-          }),
-        )
-        .nullish()
-        .catch(null)
-        .transform((value) => value ?? []),
-    }),
-  ),
-});
+const adsSchema = recipeAnswer(
+  z.object({
+    ad_archive_id: idText,
+    ad_url: text,
+    page_id: idText,
+    page_name: text,
+    page_url: text,
+    page_likes: count,
+    title: text,
+    body: text,
+    cta: text,
+    link_url: text,
+    link_caption: text,
+    display_format: text,
+    start_date: text,
+    end_date: text,
+    is_active: flag,
+    platforms: textList,
+    same_creative_ads: count,
+    images: textList,
+    videos: textList,
+    cards: z
+      .array(
+        z.object({
+          title: text,
+          body: text,
+          cta: text,
+          link_url: text,
+          image: text,
+          video: text,
+        }),
+      )
+      .nullish()
+      .catch(null)
+      .transform((value) => value ?? []),
+  }),
+);
 
 /**
  * The ads one Facebook page runs now in a country, from the Meta Ad Library.
@@ -284,9 +260,7 @@ export async function fetchMetaPageAds(
   });
   return {
     charge,
-    providerNotes: (data.meta?.warnings ?? []).map((note) =>
-      note.replace(/^module: [\w-]+: /, ""),
-    ),
+    providerNotes: data.providerNotes,
     ads: data.rows.map((ad) => ({
       adArchiveId: ad.ad_archive_id,
       adUrl: ad.ad_url,
