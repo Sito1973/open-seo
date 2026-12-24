@@ -7,6 +7,7 @@ import {
 import { makeToolContext, textContent } from "./tool-test-support";
 import {
   answerWith,
+  daysAgo,
   sentRequests,
   setUpTregInstall,
   tregResponse,
@@ -49,8 +50,6 @@ const PROFILE_URL = "https://treg.to/call/treg.instagram.user.profile";
 const POSTS_URL = "https://treg.to/call/treg.instagram.user.posts";
 const SEARCH_URL = "https://treg.to/call/treg.instagram.search.users";
 
-const daysAgo = (days: number) =>
-  new Date(Date.now() - days * 86_400_000).toISOString();
 const postImage = (name: string) => `https://scontent.cdninstagram.com/${name}`;
 
 beforeEach(() => setUpTregInstall(mocks));
@@ -273,7 +272,7 @@ it("attaches only the images Meta's CDN serves, and returns no expiring link", a
   });
 
   const result = await getInstagramPostsTool.handler(
-    { ...profileArgs, images: 12 },
+    { ...profileArgs, images: 12, reelPlays: false },
     toolContext,
   );
 
@@ -307,6 +306,7 @@ it("attaches only the images Meta's CDN serves, and returns no expiring link", a
     posts: 6,
     daysSinceNewest: 2,
     postsLast30Days: 1,
+    postsLast30DaysIsMinimum: false,
     averageLikes: 60,
     kinds: { reel: 1, photo: 5 },
     collaborations: 1,

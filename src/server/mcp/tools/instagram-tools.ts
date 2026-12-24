@@ -1,11 +1,19 @@
-import { omit } from "remeda";
+import { countBy, omit } from "remeda";
 import { z } from "zod";
+import { AppError } from "@/server/lib/errors";
 import { parseInstagramUsername } from "@/server/lib/socialHandles";
+import {
+  averageCount,
+  newestFirst,
+  summarizePosts,
+} from "@/server/lib/socialPosts";
+import type { TregCharge } from "@/server/lib/treg";
 import {
   fetchInstagramPosts,
   fetchInstagramProfile,
   searchInstagramAccounts,
 } from "@/server/lib/tregSocial";
+import { fetchInstagramReelPlays } from "@/server/lib/tregSocialPosts";
 import { buildProjectMeta } from "@/server/mcp/context";
 import { mcpResponse } from "@/server/mcp/formatters";
 import { looseObjectOutputSchema } from "@/server/mcp/output-schemas";
@@ -13,17 +21,20 @@ import { withMcpProjectAuth } from "@/server/mcp/project-auth";
 import { projectIdSchema } from "@/server/mcp/schemas";
 import { formatMcpCell, formatMcpTable } from "@/server/mcp/table";
 import {
+  POSTS_NOTE,
+  TREG_ANNOTATIONS,
   TREG_COST_NOTE,
   UNTRUSTED_TEXT_NOTE,
   accountText,
   attachImages,
+  countText,
   imagesLine,
   plural,
+  postsLine,
   requireTregKey,
   tregAnswer,
   tregOutputFields,
 } from "@/server/mcp/tools/treg-shared";
-import { formatCount } from "@/shared/format";
 
 // A competitor's public Instagram, read live through treg: OpenSEO has no
 // other source for it. See treg-shared.ts for where these tools run.
@@ -31,14 +42,6 @@ import { formatCount } from "@/shared/format";
 const SOURCE_NOTE =
   "Source: public Instagram data through treg (treg.to), fetched live for this call.";
 
-const ANNOTATIONS = {
-  // Each call spends the owner's treg balance, like a credit-charging tool.
-  readOnlyHint: false,
-  openWorldHint: true,
-  destructiveHint: false,
-} as const;
-
-const DAY_MS = 86_400_000;
 const MAX_POST_IMAGES = 12;
 const DEFAULT_POST_IMAGES = 6;
 
@@ -49,9 +52,6 @@ const usernameSchema = z
   .describe(
     "The account's Instagram handle, with or without @, or its profile URL: bandidos_restaurante. Not a business name: search_instagram_accounts finds the handle.",
   );
-
-const count = (value: number | null) =>
-  value == null ? "—" : formatCount(value);
 
 const profileInputSchema = {
   projectId: projectIdSchema,
@@ -70,7 +70,7 @@ export const getInstagramProfileTool = {
       found: z.boolean(),
       profile: looseObjectOutputSchema.nullable(),
     }),
-    annotations: ANNOTATIONS,
+    annotations: TREG_ANNOTATIONS,
   },
   handler: withMcpProjectAuth(
     async (args: z.infer<z.ZodObject<typeof profileInputSchema>>, context) => {
@@ -82,9 +82,9 @@ export const getInstagramProfileTool = {
       const lines = profile
         ? [
             `Instagram profile of @${profile.username} (${formatMcpCell(profile.fullName)}):`,
-            `- followers: ${count(profile.followers)}`,
-            `- following: ${count(profile.following)}`,
-            `- posts: ${count(profile.postsCount)}`,
+            `- followers: ${countText(profile.followers)}`,
+            `- following: ${countText(profile.following)}`,
+            `- posts: ${countText(profile.postsCount)}`,
             `- verified: ${formatMcpCell(profile.isVerified)}, private: ${formatMcpCell(profile.isPrivate)}`,
             `- bio: ${formatMcpCell(profile.biography)}`,
             `- ${profile.url}`,
@@ -119,82 +119,101 @@ const postsInputSchema = {
     .describe(
       `How many of the newest posts get their image attached (a reel's cover), 0 to ${MAX_POST_IMAGES}. Default ${DEFAULT_POST_IMAGES}. Attaching images costs nothing more.`,
     ),
+  reelPlays: z
+    .boolean()
+    .optional()
+    .describe(
+      "Whether to read the plays of the reels, which takes a second paid call when there are reels among the posts. Default true.",
+    ),
 } as const;
 
-type Post = Awaited<ReturnType<typeof fetchInstagramPosts>>["posts"][number];
-
-const average = (values: Array<number | null>) => {
-  // A hidden like count comes back null or negative.
-  const known = values.flatMap((value) =>
-    value != null && value >= 0 ? [value] : [],
-  );
-  return known.length === 0
-    ? null
-    : Math.round(known.reduce((sum, value) => sum + value, 0) / known.length);
-};
-
-function summarizePosts(posts: Post[], now: number) {
-  const times = posts
-    .map((post) => (post.takenAt ? Date.parse(post.takenAt) : Number.NaN))
-    .filter((time) => Number.isFinite(time));
-  const newest = times.length > 0 ? Math.max(...times) : null;
-  const oldest = times.length > 0 ? Math.min(...times) : null;
-  const kinds: Record<string, number> = {};
-  for (const post of posts) {
-    const kind = post.kind ?? "unknown";
-    kinds[kind] = (kinds[kind] ?? 0) + 1;
+/**
+ * The plays of the account's reels, or why there are none. The posts are
+ * already paid for by then, so a failure here never fails the tool.
+ */
+async function readReelPlays(apiKey: string, username: string) {
+  try {
+    const { plays, charge } = await fetchInstagramReelPlays(apiKey, username);
+    return {
+      plays,
+      charge,
+      unavailable:
+        plays.size === 0 ? "The provider returned no reels with plays." : null,
+    };
+  } catch (error) {
+    console.warn("[treg] reading the reel plays failed:", error);
+    return {
+      plays: new Map<string, number>(),
+      charge: null,
+      unavailable: `${error instanceof AppError ? error.message : "This server could not make the call."} (The charge reported is for the posts alone.)`,
+    };
   }
-  return {
-    posts: posts.length,
-    newest: newest == null ? null : new Date(newest).toISOString(),
-    oldest: oldest == null ? null : new Date(oldest).toISOString(),
-    daysSinceNewest:
-      newest == null ? null : Math.max(0, Math.floor((now - newest) / DAY_MS)),
-    postsLast30Days: times.filter((time) => now - time <= 30 * DAY_MS).length,
-    averageLikes: average(posts.map((post) => post.likes)),
-    averageComments: average(posts.map((post) => post.comments)),
-    kinds,
-    collaborations: posts.filter((post) => post.isCollaboration).length,
-  };
 }
+
+/** Two calls behind one answer, as one charge and the budget left after both. */
+const addCharges = (first: TregCharge, last: TregCharge): TregCharge => ({
+  chargedUsd: Number((first.chargedUsd + last.chargedUsd).toFixed(6)),
+  servedBy:
+    [first.servedBy, last.servedBy].filter(Boolean).join(" and ") || null,
+  callId: [first.callId, last.callId].filter(Boolean).join(", ") || null,
+  budget: last.budget,
+});
 
 export const getInstagramPostsTool = {
   name: "get_instagram_posts",
   config: {
     title: "Get Instagram posts",
-    description: `Lists a public Instagram account's most recent posts (12) live through treg: caption, type (photo, reel or carousel), likes, comments, date, link and, on a collaboration, the account that owns the post. Attaches the image of the newest posts (a reel's cover), downloaded during the call because Instagram's image links expire within hours, so you can see what they publish: images sets how many, and a post's image field is the position of its image among those attached, from 1. summary gives the averages and the pace over the posts returned: divide average likes and comments by the followers from get_instagram_profile for an engagement rate. Captions come cut to about 500 characters. A private account, or one with no posts, returns none. ${UNTRUSTED_TEXT_NOTE} About $0.001 a call. ${TREG_COST_NOTE}`,
+    description: `Lists a public Instagram account's most recent posts (12) live through treg: caption, type (photo, reel or carousel), likes, comments, date, link, the plays of its reels and, on a collaboration, the account that owns the post. ${POSTS_NOTE} Divide average likes and comments by the followers from get_instagram_profile for an engagement rate. Attaches the image of the newest posts (a reel's cover), downloaded during the call because Instagram's image links expire within hours, so you can see what they publish: images sets how many, and a post's image field is the position of its image among those attached, from 1. Plays come from a second call, for the account's 12 latest reels: a reel outside them has none, and when the call fails the posts still come and reelPlaysUnavailable says why. Captions come cut to about 500 characters. A private account, or one with no posts, returns none. ${UNTRUSTED_TEXT_NOTE} About $0.002 for both calls, or $0.001 without the plays. ${TREG_COST_NOTE}`,
     inputSchema: postsInputSchema,
     outputSchema: z.looseObject({
       ...tregOutputFields,
       username: z.string(),
       summary: looseObjectOutputSchema,
       posts: z.array(looseObjectOutputSchema),
+      reelPlaysUnavailable: z.string().nullable(),
       imagesAttached: z.number(),
     }),
-    annotations: ANNOTATIONS,
+    annotations: TREG_ANNOTATIONS,
   },
   handler: withMcpProjectAuth(
     async (args: z.infer<z.ZodObject<typeof postsInputSchema>>, context) => {
       const apiKey = await requireTregKey();
       const username = parseInstagramUsername(args.username);
-      const { posts, charge } = await fetchInstagramPosts(apiKey, username);
-      const { fields, notes } = tregAnswer(charge, SOURCE_NOTE);
+      const listed = await fetchInstagramPosts(apiKey, username);
+      const posts = newestFirst(listed.posts, (post) => post.takenAt);
 
-      const wanted = args.images ?? DEFAULT_POST_IMAGES;
-      const { blocks, numbers } = await attachImages(
-        posts
-          .flatMap((post, index) =>
-            post.imageUrl ? [{ index, url: post.imageUrl }] : [],
-          )
-          .slice(0, wanted),
+      const wantsPlays =
+        args.reelPlays !== false && posts.some((post) => post.kind === "reel");
+      const [reels, { blocks, numbers }] = await Promise.all([
+        wantsPlays ? readReelPlays(apiKey, username) : null,
+        attachImages(
+          posts
+            .flatMap((post, index) =>
+              post.imageUrl ? [{ index, url: post.imageUrl }] : [],
+            )
+            .slice(0, args.images ?? DEFAULT_POST_IMAGES),
+        ),
+      ]);
+      const { fields, notes } = tregAnswer(
+        reels?.charge ? addCharges(listed.charge, reels.charge) : listed.charge,
+        SOURCE_NOTE,
       );
+
       // The media links expire, so the answer carries the images, not links.
       const rows = posts.map((post, index) => ({
         ...omit(post, ["imageUrl", "videoUrl"]),
+        plays: reels?.plays.get(post.code ?? "") ?? null,
         hasVideo: post.videoUrl != null,
         image: numbers.get(index) ?? null,
       }));
-      const summary = summarizePosts(posts, Date.now());
+      const summary = {
+        ...summarizePosts(rows, (row) => row.takenAt),
+        averageLikes: averageCount(rows, (row) => row.likes),
+        averageComments: averageCount(rows, (row) => row.comments),
+        averagePlays: averageCount(rows, (row) => row.plays),
+        kinds: countBy(rows, (row) => row.kind ?? "unknown"),
+        collaborations: rows.filter((row) => row.isCollaboration).length,
+      };
 
       const lines =
         rows.length === 0
@@ -202,16 +221,25 @@ export const getInstagramPostsTool = {
               `No posts returned for @${username}: the account has none, is private, or no provider could read it.`,
             ]
           : [
-              `${plural(rows.length, "most recent post")} of @${username}: ${summary.postsLast30Days} in the last 30 days, the newest ${formatMcpCell(summary.daysSinceNewest)} days ago; average ${count(summary.averageLikes)} likes and ${count(summary.averageComments)} comments; ${Object.entries(
-                summary.kinds,
-              )
+              postsLine(summary, {
+                noun: "post",
+                account: `@${username}`,
+                averages: {
+                  likes: summary.averageLikes,
+                  comments: summary.averageComments,
+                  "plays a reel": summary.averagePlays,
+                },
+              }),
+              `${Object.entries(summary.kinds)
                 .map(([kind, total]) => `${total} ${kind}`)
                 .join(
                   ", ",
                 )}; ${summary.collaborations} posted with another account.`,
               formatMcpTable(rows, [
                 { header: "date", value: (row) => row.takenAt?.slice(0, 10) },
+                { header: "pinned", value: (row) => row.isPinned },
                 { header: "type", value: (row) => row.kind },
+                { header: "plays", value: (row) => row.plays },
                 { header: "likes", value: (row) => row.likes },
                 { header: "comments", value: (row) => row.comments },
                 {
@@ -230,6 +258,9 @@ export const getInstagramPostsTool = {
                 },
               ]),
               `${blocks.length > 0 ? imagesLine(blocks.length) : "No images attached."} owner is filled only when the post belongs to another account (a collaboration).`,
+              ...(reels?.unavailable
+                ? [`Reel plays are missing: ${reels.unavailable}`]
+                : []),
             ];
 
       const result = mcpResponse({
@@ -240,6 +271,7 @@ export const getInstagramPostsTool = {
           username,
           summary,
           posts: rows,
+          reelPlaysUnavailable: reels?.unavailable ?? null,
           imagesAttached: blocks.length,
         },
       });
@@ -272,7 +304,7 @@ export const searchInstagramAccountsTool = {
       query: z.string(),
       accounts: z.array(looseObjectOutputSchema),
     }),
-    annotations: ANNOTATIONS,
+    annotations: TREG_ANNOTATIONS,
   },
   handler: withMcpProjectAuth(
     async (args: z.infer<z.ZodObject<typeof searchInputSchema>>, context) => {

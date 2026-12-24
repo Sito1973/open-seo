@@ -87,21 +87,21 @@ export function tregChargeLine(charge: TregCharge): string {
   return `treg charged ${formatUsd(charge.chargedUsd)} for this call${served}. treg budget: ${formatUsd(charge.budget.usedUsd)} of ${formatUsd(charge.budget.limitUsd)} used this month (resets on ${charge.budget.resets}).`;
 }
 
-// treg's own refusals carry {detail: {error, message}}; a relayed provider
-// error can carry anything.
-const errorBodySchema = z.object({
-  detail: z.union([
-    z.string(),
-    z.object({
-      error: z.string().optional(),
-      message: z.string().optional(),
-    }),
-  ]),
+const errorFields = z.object({
+  error: z.string().optional(),
+  message: z.string().optional(),
+});
+
+// treg's own refusals carry {detail: {error, message}}. A provider's error is
+// relayed as it came: crawl4ai's has the same fields at the top, and another
+// provider's can carry anything.
+const errorBodySchema = errorFields.extend({
+  detail: z.union([z.string(), errorFields]).optional(),
 });
 
 function httpError(status: number, body: unknown, apiKey: string): AppError {
-  const parsed = errorBodySchema.safeParse(body);
-  const detail = parsed.success ? parsed.data.detail : null;
+  const parsed = errorBodySchema.safeParse(body).data;
+  const detail = parsed?.detail ?? parsed;
   const code = typeof detail === "object" ? detail?.error : undefined;
   const message = (
     (typeof detail === "string" ? detail : detail?.message) ?? `HTTP ${status}`
@@ -122,7 +122,8 @@ function httpError(status: number, body: unknown, apiKey: string): AppError {
       `treg's prepaid balance is too low for this call${code ? ` (${code})` : ""}, so nothing was charged. Top up the treg account at treg.to, then retry.`,
     );
   }
-  if (status === 401 || status === 403) {
+  // A relayed 403 means the provider could not read the page, not a bad key.
+  if ((status === 401 || status === 403) && !parsed?.error) {
     // An unknown key answers 401 "invalid token".
     return new AppError(
       "AUTH_CONFIG_MISSING",

@@ -79,9 +79,10 @@ const postsSchema = z.object({
 });
 
 /**
- * A public account's most recent posts (12 from the providers seen so far),
- * newest first as the provider lists them. `imageUrl` and `videoUrl` expire
- * within hours or days: download what must be kept during the same call.
+ * A public account's most recent posts (12 from the providers seen so far), in
+ * Instagram's order: up to three pinned ones first, whatever their date.
+ * `imageUrl` and `videoUrl` expire within hours or days: download what must be
+ * kept during the same call.
  */
 export async function fetchInstagramPosts(apiKey: string, username: string) {
   const { data, charge } = await callTreg(apiKey, {

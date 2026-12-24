@@ -35,6 +35,9 @@ export function setUpTregInstall(mocks: {
   answerWith(mocks.fetch, {});
 }
 
+export const daysAgo = (days: number) =>
+  new Date(Date.now() - days * 86_400_000).toISOString();
+
 /** treg's answer to one call, with the cost it reports in millionths of a dollar. */
 export function tregResponse(body: unknown, costMicro: number) {
   return Response.json(body, {
