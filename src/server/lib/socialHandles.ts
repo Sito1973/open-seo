@@ -4,12 +4,23 @@ import { AppError } from "@/server/lib/errors";
 // read into the one name each network uses in its addresses.
 
 const RESERVED_INSTAGRAM_PATHS = new Set([
+  "_u",
+  "about",
+  "accounts",
+  "channel",
+  "direct",
+  "explore",
+  "locations",
   "p",
+  "popular",
   "reel",
   "reels",
-  "explore",
+  "s",
+  "share",
   "stories",
+  "topics",
   "tv",
+  "web",
 ]);
 
 /**
@@ -59,37 +70,73 @@ export function parseTiktokUsername(input: string): string {
 
 // First path segments that are Facebook sections, not a page's own name.
 const RESERVED_FACEBOOK_PATHS = new Set([
+  "ads",
+  "business",
+  "dialog",
   "events",
   "groups",
+  "hashtag",
+  "login",
   "marketplace",
+  "media",
+  "p",
+  "pages",
+  "people",
   "photo",
   "photos",
+  "places",
+  "plugins",
+  "public",
   "reel",
+  "reels",
+  "search",
   "share",
-  "story.php",
+  "sharer",
+  "stories",
+  "tr",
+  "videos",
   "watch",
 ]);
 
+const FACEBOOK_HOST = /^(?:https?:\/\/)?(?:[\w-]+\.)*(?:facebook|fb)\.com\//i;
+
+// A page without a name of its own is known by the number in its address:
+// /people/Name/123, /p/Name-123, /pages/Name/123,
+// /pages/category/Restaurant/Name-123 or the older /Name-123.
+const FACEBOOK_PAGE_NUMBER =
+  /^(?:pg?\/|people\/[^/]+\/|pages\/(?:category\/)?[^/]+\/)?(?:[^/]*-)?(\d{6,})(?:\/|$)/i;
+
+/** The page that the part of a Facebook address after its host names, if any. */
+function facebookPageIn(address: string): string | undefined {
+  if (/^(?:permalink|photo|profile|story)\.php/i.test(address)) {
+    return /[?&]id=(\d+)/.exec(address)?.[1];
+  }
+  const path = address.replace(/[?#].*$/s, "");
+  const [first, second] = path.split("/");
+  return (
+    FACEBOOK_PAGE_NUMBER.exec(path)?.[1] ??
+    (first.toLowerCase() === "pg" ? second : first.replace(/^@/, ""))
+  );
+}
+
 /**
  * A Facebook page's name in its address, or its numeric id when it has none,
- * from "name", "@name", the id or a page URL
- * (facebook.com/name, /profile.php?id=123, /people/Name/123, /pages/Name/123).
+ * from "name", "@name", the id or a page URL (facebook.com/name,
+ * /profile.php?id=123, /people/Name/123, /p/Name-123,
+ * /pages/category/Restaurant/Name-123).
  */
 export function parseFacebookPage(input: string): string {
   const trimmed = input.trim();
-  const path = /^(?:https?:\/\/)?(?:[\w-]+\.)?facebook\.com\/(.+)$/i.exec(
-    trimmed,
-  )?.[1];
-  const [first, ...rest] = (path ?? trimmed).split(/[/?#]/);
-  const id =
-    /[?&]id=(\d+)/.exec(path ?? trimmed)?.[1] ??
-    (first === "people" || first === "pages" || first === "p"
-      ? /(\d{6,})$/.exec(rest.filter(Boolean).slice(0, 2).join("-"))?.[1]
-      : undefined);
-  const page = id ?? first.replace(/^@/, "").toLowerCase();
+  const page = facebookPageIn(
+    trimmed.replace(FACEBOOK_HOST, ""),
+  )?.toLowerCase();
   if (
+    !page ||
+    // Another site's address, or a network's own, would read as a page's name.
+    (!FACEBOOK_HOST.test(trimmed) &&
+      (trimmed.includes("/") || isSocialNetwork(trimmed))) ||
     !/^[a-z0-9.-]{2,75}$/.test(page) ||
-    page === "profile.php" ||
+    page.endsWith(".php") ||
     RESERVED_FACEBOOK_PATHS.has(page)
   ) {
     throw new AppError(
@@ -110,7 +157,7 @@ export const facebookPageUrl = (page: string) =>
 
 // Captures the network and what follows its host.
 const NETWORK_ADDRESS =
-  /^(?:https?:\/\/)?(?:[\w-]+\.)*(instagram|facebook|tiktok)\.com(?:$|[:?#]|\/(.*))/i;
+  /^(?:https?:\/\/)?(?:[\w-]+\.)*(instagram|facebook|fb|tiktok)\.com(?:$|[:?#]|\/(.*))/i;
 
 /** Whether an address is on a social network, whose domain every business there shares. */
 export const isSocialNetwork = (address: string) =>
@@ -131,6 +178,7 @@ export function socialProfile(address: string): string | null {
       case "instagram":
         return `instagram.com/${parseInstagramUsername(address)}`;
       case "facebook":
+      case "fb":
         return `facebook.com/${parseFacebookPage(address)}`;
       default:
         return `tiktok.com/@${parseTiktokUsername(address)}`;

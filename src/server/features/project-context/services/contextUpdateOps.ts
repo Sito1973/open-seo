@@ -48,7 +48,7 @@ export function normalizeCompetitorDomain(raw: string): string {
   if (isSocialNetwork(domain)) {
     throw new AppError(
       "VALIDATION_ERROR",
-      `"${raw.trim().slice(0, 80)}" does not say which business it is. Pass its website or, if it has none, its own profile: instagram.com/elasador, facebook.com/elasador or tiktok.com/@elasador.`,
+      `"${raw.trim().slice(0, 80)}" does not say which business it is. Pass its website or, if it has none, its own profile: instagram.com/elasador, facebook.com/elasador (or its number, as in facebook.com/61550000000000) or tiktok.com/@elasador.`,
     );
   }
   return domain;
