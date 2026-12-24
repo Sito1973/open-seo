@@ -21,8 +21,10 @@ vi.mock(
 );
 vi.mock("@/server/lib/runtime-env", () => ({
   isHostedServerAuthMode: mocks.isHostedServerAuthMode,
-  // No Google Ads Keyword Planner: metrics come from DataForSEO.
+  // No Google Ads Keyword Planner and no Bright Data: metrics and checks come
+  // from DataForSEO.
   getGoogleFallbackKey: async () => null,
+  getOptionalEnvValue: async () => undefined,
 }));
 vi.mock("@/server/billing/subscription", () => ({
   customerHasPaidPlan: mocks.customerHasPaidPlan,

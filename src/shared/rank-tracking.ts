@@ -48,13 +48,6 @@ export const MAX_CONFIGS_PER_PROJECT = 500;
 /** Maximum queued rank-check tasks DataForSEO accepts in one task_post. */
 export const MAX_TASKS_PER_POST = 100;
 
-export const rankCheckCostApprovalError = (
-  costCredits: number,
-  maxCostCredits: number,
-) => {
-  return `The current rank check costs ${costCredits} credits, above the approved maximum of ${maxCostCredits}. Call estimate_rank_tracker_cost again and ask the user to approve the updated amount.`;
-};
-
 // ---------------------------------------------------------------------------
 // Cost estimation
 // ---------------------------------------------------------------------------

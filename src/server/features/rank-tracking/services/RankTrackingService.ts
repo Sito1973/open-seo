@@ -23,13 +23,13 @@ import {
   computeNextCheckAt,
   isScheduledRankTrackingInterval,
   MAX_CONFIGS_PER_PROJECT,
-  rankCheckCostApprovalError,
 } from "@/shared/rank-tracking";
 import {
   getIsoCountryCode,
   resolveKeywordDataLanguage,
   resolveMarket,
 } from "@/shared/keyword-locations";
+import { rankCheckCostApprovalError } from "./rankCheckApproval";
 import { getLatestResults } from "./rankTrackingResults";
 import { toRankTrackingTimestamp } from "@/server/features/rank-tracking/rankTrackingTimestamps";
 import { RankTrackingKeywordService } from "./RankTrackingKeywordService";
@@ -269,10 +269,7 @@ async function triggerCheck(input: {
       "live",
     );
     if (costCredits > input.maxCostCredits) {
-      throw new AppError(
-        "VALIDATION_ERROR",
-        rankCheckCostApprovalError(costCredits, input.maxCostCredits),
-      );
+      throw await rankCheckCostApprovalError(costCredits, input.maxCostCredits);
     }
   }
 

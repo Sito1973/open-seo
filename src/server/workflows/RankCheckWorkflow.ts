@@ -7,6 +7,7 @@ import { NonRetryableError } from "cloudflare:workflows";
 import { withPgClient } from "@/db";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
 import { RankTrackingRepository } from "@/server/features/rank-tracking/repositories/RankTrackingRepository";
+import { rankCheckCostApprovalError } from "@/server/features/rank-tracking/services/rankCheckApproval";
 import { failRunIfActive } from "@/server/features/rank-tracking/services/rankCheckRunGuards";
 import {
   runLiveCheck,
@@ -24,10 +25,7 @@ import {
   AUTUMN_SEO_DATA_BALANCE_FEATURE_ID,
   AUTUMN_SEO_DATA_TOPUP_BALANCE_FEATURE_ID,
 } from "@/shared/billing";
-import {
-  estimateRankCheckCredits,
-  rankCheckCostApprovalError,
-} from "@/shared/rank-tracking";
+import { estimateRankCheckCredits } from "@/shared/rank-tracking";
 import { isHostedServerAuthMode } from "@/server/lib/runtime-env";
 
 const SINGLE_ATTEMPT_STEP_CONFIG = {
@@ -101,10 +99,7 @@ async function prepareRankCheckKeywords(input: {
     input.trigger === "scheduled" ? "queued" : "live",
   );
   if (input.maxCostCredits != null && costCredits > input.maxCostCredits) {
-    throw new AppError(
-      "VALIDATION_ERROR",
-      rankCheckCostApprovalError(costCredits, input.maxCostCredits),
-    );
+    throw await rankCheckCostApprovalError(costCredits, input.maxCostCredits);
   }
 
   // Verify the user has enough credits for the full check before starting.

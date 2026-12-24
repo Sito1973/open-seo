@@ -72,10 +72,9 @@ async function addKeywords(
     | ReturnType<typeof estimateScheduledRankCheckCredits>
     | undefined;
   if (rows.length > 0 && scheduleInterval) {
-    scheduledEstimate = estimateScheduledRankCheckCredits(
+    scheduledEstimate = await estimateScheduledCheck(
       [...existing, ...rows].map((kw) => kw.keyword),
-      config.devices,
-      config.serpDepth,
+      config,
       scheduleInterval,
     );
     if (
@@ -84,7 +83,7 @@ async function addKeywords(
         scheduledEstimate.costCredits >
           approval.maxEstimatedScheduledCheckCredits)
     ) {
-      throw scheduledApprovalError(scheduleInterval, scheduledEstimate);
+      throw await scheduledApprovalError(scheduleInterval, scheduledEstimate);
     }
   }
 
@@ -101,10 +100,9 @@ async function addKeywords(
   ) {
     const persisted =
       await RankTrackingRepository.getKeywordsForConfig(configId);
-    scheduledEstimate = estimateScheduledRankCheckCredits(
+    scheduledEstimate = await estimateScheduledCheck(
       persisted.map((kw) => kw.keyword),
-      config.devices,
-      config.serpDepth,
+      config,
       scheduleInterval,
     );
     if (
@@ -112,7 +110,7 @@ async function addKeywords(
       scheduledEstimate.costCredits > approval.maxEstimatedScheduledCheckCredits
     ) {
       await RankTrackingRepository.removeKeywordsFromConfig(addedIds, configId);
-      throw scheduledApprovalError(scheduleInterval, scheduledEstimate);
+      throw await scheduledApprovalError(scheduleInterval, scheduledEstimate);
     }
   }
 
@@ -175,7 +173,7 @@ async function estimateCost(
   const totalChecks = keywordCount * devicesCount(config.devices);
   const brightDataBudget = await getRankCheckBudget();
   return {
-    costUsd,
+    costUsd: brightDataBudget ? 0 : costUsd,
     costCredits,
     keywordCount,
     devicesCount: devicesCount(config.devices),
@@ -194,14 +192,29 @@ async function estimateCost(
     existingKeywordCount,
     additionalKeywordCount: keywordCount - existingKeywordCount,
     scheduledEstimate: scheduleInterval
-      ? estimateScheduledRankCheckCredits(
-          keywords,
-          config.devices,
-          config.serpDepth,
-          scheduleInterval,
-        )
+      ? await estimateScheduledCheck(keywords, config, scheduleInterval)
       : undefined,
   };
+}
+
+/**
+ * One scheduled check's size in credits, which its approval compares, and its
+ * price: none where checks run on Bright Data.
+ */
+async function estimateScheduledCheck(
+  keywords: readonly string[],
+  config: Awaited<ReturnType<typeof getValidatedConfig>>,
+  scheduleInterval: "daily" | "weekly" | "monthly",
+) {
+  const estimate = estimateScheduledRankCheckCredits(
+    keywords,
+    config.devices,
+    config.serpDepth,
+    scheduleInterval,
+  );
+  return (await getBrightDataSerp())
+    ? { ...estimate, costUsd: 0, monthlyCostUsd: 0 }
+    : estimate;
 }
 
 /**
@@ -223,13 +236,15 @@ async function getValidatedConfig(configId: string, projectId: string) {
   return config;
 }
 
-function scheduledApprovalError(
+async function scheduledApprovalError(
   scheduleInterval: "daily" | "weekly" | "monthly",
   estimate: ReturnType<typeof estimateScheduledRankCheckCredits>,
 ) {
   return new AppError(
     "VALIDATION_ERROR",
-    `Adding these keywords would make each ${scheduleInterval} scheduled check cost a nominal queued estimate of ${estimate.costCredits} credits (~$${estimate.costUsd.toFixed(4)} per check; ~${estimate.monthlyCostCredits} credits/month). Call estimate_rank_tracker_cost with additionalKeywords, show the recurring estimate and live-fallback caveat to the user, then retry with maxEstimatedScheduledCheckCredits set to the approved per-check estimate. Live fallback for rejected, failed, or timed-out queued tasks may use additional separately billed credits.`,
+    (await getBrightDataSerp())
+      ? `Adding these keywords needs a maxEstimatedScheduledCheckCredits of at least ${estimate.costCredits}, the size of each ${scheduleInterval} scheduled check with them. Nothing is billed here, but every check sends Bright Data requests from this server's monthly budget: call estimate_rank_tracker_cost with additionalKeywords for how many, then retry.`
+      : `Adding these keywords would make each ${scheduleInterval} scheduled check cost a nominal queued estimate of ${estimate.costCredits} credits (~$${estimate.costUsd.toFixed(4)} per check; ~${estimate.monthlyCostCredits} credits/month). Call estimate_rank_tracker_cost with additionalKeywords, show the recurring estimate and live-fallback caveat to the user, then retry with maxEstimatedScheduledCheckCredits set to the approved per-check estimate. Live fallback for rejected, failed, or timed-out queued tasks may use additional separately billed credits.`,
   );
 }
 

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MAX_TRACKED_KEYWORD_LENGTH } from "@/shared/rank-tracking";
 import { RankTrackingService } from "@/server/features/rank-tracking/services/RankTrackingService";
+import { getBrightDataSerp } from "@/server/lib/brightDataSerp";
 import { buildProjectMeta } from "@/server/mcp/context";
 import { mcpResponse } from "@/server/mcp/formatters";
 import { optionalMetaOutputSchema } from "@/server/mcp/output-schemas";
@@ -81,8 +82,14 @@ export const addRankTrackingKeywordsTool = {
       args.matchCase,
     );
     const requested = args.keywords.length;
+    const { scheduledEstimate: scheduled } = result;
+    const scheduledChecks = !scheduled
+      ? ""
+      : (await getBrightDataSerp())
+        ? ` Every ${scheduled.scheduleInterval} check now sends Bright Data requests for them from this server's monthly budget; estimate_rank_tracker_cost says how many.`
+        : ` Future ${scheduled.scheduleInterval} checks have a nominal estimate of ${scheduled.costCredits} credits each (~${scheduled.monthlyCostCredits} credits/month); live fallback may add separately billed credits.`;
     return mcpResponse({
-      text: `Added ${result.added} of ${requested} requested keyword${requested === 1 ? "" : "s"} to tracker ${args.trackerId}. No check was started and no credits were used.${result.scheduledEstimate ? ` Future ${result.scheduledEstimate.scheduleInterval} checks have a nominal estimate of ${result.scheduledEstimate.costCredits} credits each (~${result.scheduledEstimate.monthlyCostCredits} credits/month); live fallback may add separately billed credits.` : ""}`,
+      text: `Added ${result.added} of ${requested} requested keyword${requested === 1 ? "" : "s"} to tracker ${args.trackerId}. No check was started and no credits were used.${scheduledChecks}`,
       meta: buildProjectMeta(
         context,
         args.projectId,
