@@ -65,8 +65,12 @@ function formatLatestRun(
   if (!run) return "Latest run: never";
   if (run.status === "failed")
     return `Latest run: failed — ${run.errorMessage ?? "Unknown error"}`;
-  if (run.status === "completed")
-    return `Latest run: ${run.completedAt ?? run.lastCheckedAt ?? "completed"}`;
+  if (run.status === "completed") {
+    const latest = `Latest run: ${run.completedAt ?? run.lastCheckedAt ?? "completed"}`;
+    // Names the keywords the run could not check: their rows show an older
+    // position, or the dash of one that was not found.
+    return run.errorMessage ? `${latest}. ${run.errorMessage}` : latest;
+  }
   return `Latest run: ${run.status}`;
 }
 

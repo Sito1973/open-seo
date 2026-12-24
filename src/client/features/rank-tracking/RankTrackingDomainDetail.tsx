@@ -265,6 +265,16 @@ export function RankTrackingDomainDetail({
         </Alert>
       )}
 
+      {/* The keywords whose results Google did not return. */}
+      {latestRun?.status === "completed" && latestRun.errorMessage && (
+        <Alert variant="warning">
+          <AlertTriangle />
+          <AlertDescription className="text-foreground">
+            {latestRun.errorMessage}
+          </AlertDescription>
+        </Alert>
+      )}
+
       <FreePlanAlert visible={planStatus === "free"} />
 
       {/* Results card */}

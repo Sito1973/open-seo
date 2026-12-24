@@ -214,6 +214,36 @@ describe("MCP tool text output (service-backed tools)", () => {
     });
   });
 
+  it("get_rank_tracker names the keywords a completed run could not check", async () => {
+    mocks.getTracker.mockResolvedValue({
+      config: {
+        id: "tracker_1",
+        domain: "example.com",
+        scheduleInterval: "weekly",
+        devices: "mobile",
+        serpDepth: 10,
+      },
+      results: {
+        run: {
+          id: "run_1",
+          lastCheckedAt: "2026-12-24 11:00:00",
+          completedAt: "2026-12-24T11:00:00.000Z",
+          status: "completed",
+          errorMessage:
+            'Checked 1 of 2 keyword(s): timeout. Not checked: "seo tools".',
+        },
+        rows: [],
+      },
+    });
+
+    const result = await getRankTrackerTool.handler(
+      { projectId: "project_1", trackerId: "tracker_1" },
+      toolContext,
+    );
+
+    expect(textContent(result)).toContain('Not checked: "seo tools".');
+  });
+
   it("get_ranked_keywords renders nested provider rows as a text table", async () => {
     const rankedKeywords = vi.fn().mockResolvedValue({
       items: [

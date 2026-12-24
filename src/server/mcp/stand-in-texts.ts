@@ -24,6 +24,16 @@ const BUSINESS_IDENTIFIERS: readonly Replacement[] = [
   ],
 ];
 
+// Both answer within the call here, so there is no task to resume.
+const NO_TASKS: readonly Replacement[] = [
+  ...BUSINESS_IDENTIFIERS,
+  [/ Usually completes within this call[^.]*\./, ""],
+  [
+    /^Resume a previous call that returned status "processing"\..*$/,
+    "Not used on this server: every call completes.",
+  ],
+];
+
 /**
  * What a tool's description or parameters say that is false where stand-ins
  * run, and what is true there. stand-ins.ts replaces the "Charges credits…"
@@ -175,8 +185,16 @@ export const STAND_IN_TEXTS: Record<string, readonly Replacement[]> = {
   ],
   // The rest is about where the data comes from.
   get_business_profile: BUSINESS_IDENTIFIERS,
-  get_business_reviews: BUSINESS_IDENTIFIERS,
-  get_business_updates: BUSINESS_IDENTIFIERS,
+  get_business_reviews: [
+    ...NO_TASKS,
+    [/Billed per 10 reviews.*$/, "The price does not depend on it."],
+    [
+      /^Also collect the reviews Google shows.*$/,
+      "No effect on this server, which reads Google reviews only.",
+    ],
+    [/ Ignored when includeOtherSources is true.*$/, ""],
+  ],
+  get_business_updates: NO_TASKS,
   get_domain_overview: [
     [
       "estimated organic traffic, organic keyword count, backlinks, and referring domains",
