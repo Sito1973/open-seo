@@ -1,15 +1,25 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  makeToolContext,
+  textContent,
+} from "@/server/mcp/tools/tool-test-support";
+import { whoamiTool } from "@/server/mcp/tools/whoami";
 import { getDataSources } from "./data-sources";
 
-const usedCalls = vi.hoisted(() =>
-  vi.fn<(input: { month: string; sku: string }) => Promise<number>>(),
-);
+const { usedCalls, getLatestGrant } = vi.hoisted(() => ({
+  usedCalls:
+    vi.fn<(input: { month: string; sku: string }) => Promise<number>>(),
+  getLatestGrant: vi.fn<(userId: string) => Promise<object | null>>(),
+}));
 
 vi.mock("cloudflare:workers", () => ({ env: {}, waitUntil: vi.fn() }));
 vi.mock(
   "@/server/features/google-places/repositories/GooglePlacesUsageRepository",
   () => ({ GooglePlacesUsageRepository: { usedCalls } }),
 );
+vi.mock("@/server/features/google-ads/GoogleAdsGrantRepository", () => ({
+  GoogleAdsGrantRepository: { getLatestGrant },
+}));
 vi.mock("@/server/lib/r2-cache", () => ({
   buildCacheKey: async () => "key",
   getCached: async () => null,
@@ -43,11 +53,12 @@ beforeEach(() => {
   vi.stubEnv("BRIGHTDATA_SERP_ZONE", "serp_zone");
   vi.stubEnv("TREG_API_KEY", "treg-key");
   usedCalls.mockImplementation(async ({ sku }) => MONTH_USE[sku] ?? 0);
+  getLatestGrant.mockResolvedValue(null);
 });
 afterEach(() => vi.unstubAllEnvs());
 
 it("says what serves each section and reads this month's budgets", async () => {
-  const status = await getDataSources();
+  const status = await getDataSources("user_1");
 
   const states = Object.fromEntries(
     (status?.sections ?? []).map((section) => [section.id, section.state]),
@@ -89,7 +100,7 @@ it("says what serves each section and reads this month's budgets", async () => {
 it("lists treg as needing setup, with no budget, until its key is set", async () => {
   vi.stubEnv("TREG_API_KEY", "");
 
-  const status = await getDataSources();
+  const status = await getDataSources("user_1");
 
   const section = status?.sections.find(
     (candidate) => candidate.id === "social_and_ads",
@@ -101,6 +112,22 @@ it("lists treg as needing setup, with no budget, until its key is set", async ()
   );
 });
 
+it("asks each user to connect Google Ads until they have", async () => {
+  vi.stubEnv("GOOGLE_ADS_CUSTOMER_ID", "1234567890");
+  vi.stubEnv("GOOGLE_ADS_CLIENT_ID", "client-id");
+  vi.stubEnv("GOOGLE_ADS_CLIENT_SECRET", "client-secret");
+  getLatestGrant.mockImplementation(async (userId) =>
+    userId === "connected" ? {} : null,
+  );
+  const whoami = async (userId: string) =>
+    textContent(await whoamiTool.handler({}, makeToolContext({ userId })));
+
+  expect(await whoami("user_1")).toContain(
+    "- Keyword research: needs setup (Google Ads Keyword Planner). Connect Google Ads in a project's Settings → Integrations.",
+  );
+  expect(await whoami("connected")).toContain("- Keyword research: ready (");
+});
+
 it.each([
   { case: "hosted", AUTH_MODE: "hosted", DATAFORSEO_SCOPE: "backlinks" },
   { case: "DataForSEO for everything", AUTH_MODE: "", DATAFORSEO_SCOPE: "" },
@@ -108,5 +135,5 @@ it.each([
   vi.stubEnv("AUTH_MODE", env.AUTH_MODE);
   vi.stubEnv("DATAFORSEO_SCOPE", env.DATAFORSEO_SCOPE);
 
-  expect(await getDataSources()).toBeNull();
+  expect(await getDataSources("user_1")).toBeNull();
 });

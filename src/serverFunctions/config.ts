@@ -18,4 +18,4 @@ export const getSeoApiKeyStatus = createServerFn({ method: "GET" })
 // serves every feature.
 export const getDataSourcesStatus = createServerFn({ method: "GET" })
   .middleware(requireAuthenticatedContext)
-  .handler(() => getDataSources());
+  .handler(({ context }) => getDataSources(context.userId));

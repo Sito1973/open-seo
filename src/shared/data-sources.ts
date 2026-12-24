@@ -29,6 +29,11 @@ export type DataSourceProviders = {
   places: boolean;
   /** The Google Ads client and customer ID of the Keyword Planner. */
   keywordPlanner: boolean;
+  /**
+   * Whether the current user connected Google Ads, which the Keyword Planner
+   * needs. Unset where there is no user, as in tool descriptions.
+   */
+  googleAdsConnected?: boolean;
   /** SERPAPI_API_KEY. */
   serpApi: boolean;
   /** OPENPAGERANK_API_KEY. */
@@ -62,17 +67,16 @@ const SECTIONS = [
     path: "/p/$projectId/keywords",
     tools: ["research_keywords", "get_keyword_metrics"],
     status: (p: DataSourceProviders): SectionStatus =>
-      p.keywordPlanner
+      p.keywordPlanner && p.googleAdsConnected !== false
         ? {
             state: "ready",
             source: "Google Ads Keyword Planner",
-            detail: `Search volume, trend, paid competition, CPC in US dollars and Spanish search intent, once Google Ads is connected in a project's Settings → Integrations. Until Google grants Basic API access, keyword research lists the project's Search Console queries instead. Phrase match adds Google autocomplete${p.brightData ? ", and related searches come from Bright Data" : ""}.`,
+            detail: `Search volume, trend, paid competition, CPC in US dollars and Spanish search intent, through the Google Ads account you connected. Until Google grants Basic API access, keyword research lists the project's Search Console queries instead. Phrase match adds Google autocomplete${p.brightData ? ", and related searches come from Bright Data" : ""}.`,
           }
         : {
             state: "needs_setup",
             source: "Google Ads Keyword Planner",
-            detail:
-              "Set GOOGLE_ADS_CLIENT_ID, GOOGLE_ADS_CLIENT_SECRET and GOOGLE_ADS_CUSTOMER_ID, then connect Google Ads in a project's Settings → Integrations.",
+            detail: `${p.keywordPlanner ? "Connect" : "Set GOOGLE_ADS_CLIENT_ID, GOOGLE_ADS_CLIENT_SECRET and GOOGLE_ADS_CUSTOMER_ID, then connect"} Google Ads in a project's Settings → Integrations. The Keyword Planner answers only once Google has approved Basic access for the Google Cloud project that owns GOOGLE_ADS_CLIENT_ID.`,
           },
   },
   {

@@ -62,13 +62,13 @@ export const whoamiTool = {
       );
     }
     // Null on hosted and wherever DataForSEO serves every feature.
-    const dataSources = isHosted ? null : await getDataSources();
+    const dataSources = isHosted ? null : await getDataSources(auth.userId);
     if (dataSources) {
       lines.push(
         "Data sources on this server (no credits are billed):",
         ...dataSources.sections.map(
           (section) =>
-            `- ${section.label}: ${section.state.replace("_", " ")} (${section.source})`,
+            `- ${section.label}: ${section.state.replace("_", " ")} (${section.source})${section.state === "needs_setup" ? `. ${section.detail}` : ""}`,
         ),
         "Monthly budgets used:",
         ...dataSources.budgets.map(

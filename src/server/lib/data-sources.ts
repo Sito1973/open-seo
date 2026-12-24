@@ -1,3 +1,4 @@
+import { GoogleAdsGrantRepository } from "@/server/features/google-ads/GoogleAdsGrantRepository";
 import { GooglePlacesUsageRepository } from "@/server/features/google-places/repositories/GooglePlacesUsageRepository";
 import { hasGoogleOAuthConfig } from "@/server/features/google/oauth-config";
 import { MONTHLY_LIVE_ESTIMATES } from "@/server/features/serp/services/difficultyEstimate";
@@ -193,15 +194,21 @@ async function getBudgets(
 }
 
 /**
- * What serves each former DataForSEO section on this server, with the monthly
- * budgets this server enforces and their use this month. Null on hosted
- * installs and installs that use DataForSEO for every feature.
+ * What serves each former DataForSEO section on this server for this user,
+ * with the monthly budgets this server enforces and their use this month.
+ * Null on hosted installs and installs that use DataForSEO for every feature.
  */
-export async function getDataSources(): Promise<DataSourcesStatus | null> {
+export async function getDataSources(
+  userId: string,
+): Promise<DataSourcesStatus | null> {
   const providers = await getDataSourceProviders();
   if (!providers) return null;
+  const googleAdsGrant = await GoogleAdsGrantRepository.getLatestGrant(userId);
   return {
-    sections: resolveDataSections(providers),
+    sections: resolveDataSections({
+      ...providers,
+      googleAdsConnected: googleAdsGrant !== null,
+    }),
     budgets: await getBudgets(providers),
   };
 }

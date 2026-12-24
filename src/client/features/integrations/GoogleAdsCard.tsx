@@ -40,6 +40,7 @@ export function GoogleAdsCard() {
     onSuccess: () => {
       toast.success("Google Ads disconnected");
       void queryClient.invalidateQueries({ queryKey: CONNECTION_KEY });
+      void queryClient.invalidateQueries({ queryKey: ["dataSources"] });
     },
   });
   const status = statusQuery.data;
