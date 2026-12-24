@@ -119,7 +119,9 @@ const observation = z.looseObject({
       domain: text,
       own: flag,
       mentioned: flag,
-      cited: flag.describe("The answer links a page on the brand's website."),
+      cited: flag.describe(
+        "The answer links a page on the brand's website, or the social profile of a competitor without one.",
+      ),
       listingCited: flag.describe(
         "The answer links the brand's Google listing, recognized by its title.",
       ),

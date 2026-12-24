@@ -1,8 +1,20 @@
 import { expect, it, vi } from "vitest";
-import { ruleIntent } from "./intent";
+import { loadIntentRules, ruleIntent } from "./intent";
 
-// The module loads brand terms from the database, which these cases skip.
-vi.mock("cloudflare:workers", () => ({ env: {} }));
+vi.mock("@/server/features/projects/repositories/ProjectRepository", () => ({
+  ProjectRepository: { getProjectById: async () => ({ domain: "elfogon.co" }) },
+}));
+vi.mock(
+  "@/server/features/project-context/repositories/ProjectContextRepository",
+  () => ({
+    ProjectContextRepository: {
+      listCompetitors: async () => [
+        { name: "El Asador", domain: "instagram.com/elasador" },
+        { name: null, domain: "labrasa.co" },
+      ],
+    },
+  }),
+);
 
 const rules = { brandTerms: ["burgerland", "sumo"] };
 
@@ -17,4 +29,10 @@ it.each([
   ["frisby", false, null],
 ] as const)("%s (Google brand: %s) is %s", (keyword, googleBrand, intent) => {
   expect(ruleIntent(rules, keyword, googleBrand)).toBe(intent);
+});
+
+it("learns competitors by name and website, never the network of a social profile", async () => {
+  expect(await loadIntentRules("project", "es")).toEqual({
+    brandTerms: ["elfogon", "el asador", "labrasa"],
+  });
 });

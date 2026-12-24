@@ -107,3 +107,35 @@ export const facebookPageUrl = (page: string) =>
   /^\d+$/.test(page)
     ? `https://www.facebook.com/profile.php?id=${page}`
     : `https://www.facebook.com/${page}`;
+
+// Captures the network and what follows its host.
+const NETWORK_ADDRESS =
+  /^(?:https?:\/\/)?(?:[\w-]+\.)*(instagram|facebook|tiktok)\.com(?:$|[:?#]|\/(.*))/i;
+
+/** Whether an address is on a social network, whose domain every business there shares. */
+export const isSocialNetwork = (address: string) =>
+  NETWORK_ADDRESS.test(address.trim());
+
+/**
+ * A business's profile as competitors without a website are stored:
+ * instagram.com/elasador, facebook.com/elasador (or the page's number) or
+ * tiktok.com/@elasador. A post under a profile's address reads as that profile.
+ * Null for any other address, and for one on a network that names no account.
+ */
+export function socialProfile(address: string): string | null {
+  const [, network, path] = NETWORK_ADDRESS.exec(address.trim()) ?? [];
+  // Without a path, the parsers would take "instagram.com" itself for a handle.
+  if (!path) return null;
+  try {
+    switch (network.toLowerCase()) {
+      case "instagram":
+        return `instagram.com/${parseInstagramUsername(address)}`;
+      case "facebook":
+        return `facebook.com/${parseFacebookPage(address)}`;
+      default:
+        return `tiktok.com/@${parseTiktokUsername(address)}`;
+    }
+  } catch {
+    return null;
+  }
+}

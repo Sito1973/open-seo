@@ -22,6 +22,7 @@ import { AiVisibilityRepository as repo } from "../repositories/AiVisibilityRepo
 import { getTracker } from "./aiVisibilityState";
 import { researchAiPromptsFromGoogle } from "./aiPromptResearchGoogle";
 import { usesGoogleFallbacks } from "@/server/lib/runtime-env";
+import { isSocialNetwork } from "@/server/lib/socialHandles";
 
 /** The provider refreshes prompt data monthly; one paid call per day is enough. */
 const RESEARCH_TTL_SECONDS = 24 * 60 * 60;
@@ -126,7 +127,12 @@ export async function researchAiPrompts(
   // its answer leans on sites that rank for the keyword or belong to the project.
   const onTopic = new Set([
     ...loaded.serpDomains,
-    ...state.brands.flatMap((brand) => registrableDomain(brand.domain) ?? []),
+    // A social profile's domain is its network's, cited for any topic.
+    ...state.brands.flatMap((brand) =>
+      isSocialNetwork(brand.domain)
+        ? []
+        : (registrableDomain(brand.domain) ?? []),
+    ),
   ]);
   const prompts = mergeNearDuplicates(
     loaded.prompts.filter(

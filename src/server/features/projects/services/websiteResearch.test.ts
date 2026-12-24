@@ -281,6 +281,25 @@ describe("researchWebsite", () => {
     },
   );
 
+  // Setup refuses a bare network, which would waste the paid run.
+  it("returns a competitor verified on its social profile by that profile", async () => {
+    listCompetitors.mockResolvedValue([]);
+    const sourceUrl = "https://www.instagram.com/elasador/";
+    const rival = { ...competitor, domain: "instagram.com", sourceUrl };
+    readSite.mockResolvedValue({ pages: [{ url: sourceUrl }] });
+    generateText.mockImplementationOnce(
+      async ({ tools }: { tools: ResearchTools }) => {
+        await tools.search_competitors.execute({ queries: ["grills"] });
+        await tools.read_business_sites.execute({ domains: [sourceUrl] });
+        return { output: { competitors: [rival] } };
+      },
+    );
+
+    expect(
+      await researchWebsite("https://saved.com", project, customer),
+    ).toMatchObject({ competitors: [{ domain: "instagram.com/elasador" }] });
+  });
+
   it("fails instead of skipping competitors when search fails for a non-outage reason", async () => {
     listCompetitors.mockResolvedValue([]);
     search.mockRejectedValue(new AppError("DATAFORSEO_AUTH_FAILED"));
@@ -366,6 +385,31 @@ describe("researchWebsite without DataForSEO or a model", () => {
     expect(result.withoutModel?.guidance).toContain(
       "save_project_website_setup",
     );
+  });
+
+  it("gives a candidate without a website its social profile as domain", async () => {
+    env.openRouterKey = undefined;
+    getBrightDataSerp.mockResolvedValue(brightData);
+    listCompetitors.mockResolvedValue([]);
+    const page = { title: "Post", domain: "instagram.com", description: null };
+    const listing = { title: "El Asador", rating: null, reviewsCount: null };
+    fetchBrightDataSerp.mockResolvedValueOnce({
+      organic: [{ ...page, url: "https://www.instagram.com/p/Abc/" }],
+      localPack: [{ ...listing, url: "https://www.instagram.com/elasador/" }],
+      peopleAlsoAsk: [],
+      relatedSearches: [],
+    });
+
+    const result = await researchWebsite(
+      "https://saved.com",
+      project,
+      customer,
+    );
+
+    expect(result.withoutModel?.searches[0]).toMatchObject({
+      organic: [{ domain: null }],
+      localPack: [{ domain: "instagram.com/elasador" }],
+    });
   });
 
   it("still fails on hosted without a model key", async () => {

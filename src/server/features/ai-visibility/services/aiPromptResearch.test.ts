@@ -62,6 +62,7 @@ describe("researchAiPrompts", () => {
       ],
       brands: [
         { own: true, name: "OpenSEO", domain: "openseo.so", aliases: [] },
+        { own: false, name: "Rival", domain: "instagram.com/rival" },
       ],
       prompts: [{ text: "Is Moz a good SEO tool?", archived: false }],
     });
@@ -91,6 +92,13 @@ describe("researchAiPrompts", () => {
         ai_search_volume: 25,
         sources: [{ domain: "www.reddit.com", url: "https://reddit.com/c" }],
       },
+      {
+        question: "which tool do seo agencies post about?",
+        ai_search_volume: 20,
+        sources: [
+          { domain: "www.instagram.com", url: "https://www.instagram.com/d/" },
+        ],
+      },
     ]);
     serpLive.mockResolvedValue([
       { type: "organic", domain: "www.ahrefs.com" },
@@ -109,7 +117,8 @@ describe("researchAiPrompts", () => {
         languageCode: "en",
       }),
     );
-    // Reddit ranks for the keyword too, but citing it says nothing about topic.
+    // Reddit ranks for the keyword too and a competitor's profile is on
+    // Instagram, but citing either site says nothing about topic.
     expect(result.prompts).toMatchObject([
       {
         text: "What is the most accurate SEO tool in 2026?",

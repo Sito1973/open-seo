@@ -194,8 +194,8 @@ function AnswerEvidence({ answer }: { answer: AiAnswer }) {
             <TabsContent value="brands" className="space-y-3">
               <p className="text-xs text-muted-foreground">
                 Mentions appear in the answer text. Citations link to the
-                brand’s website; Google listing means the answer links the
-                business’s listing on Google.
+                brand’s website, or to its social profile if it has none; Google
+                listing means the answer links the business’s listing on Google.
               </p>
               {!answer.observation.brands.length && (
                 <p className="text-sm text-muted-foreground">

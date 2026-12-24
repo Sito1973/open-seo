@@ -198,7 +198,8 @@ export function WebsiteSetupReview({
               <Alert variant="destructive">
                 <AlertDescription>
                   We couldn’t save your project. Check the competitor names and
-                  websites, then try again.
+                  websites, then try again. A competitor without a website needs
+                  its own profile, such as instagram.com/example.
                 </AlertDescription>
               </Alert>
             )}

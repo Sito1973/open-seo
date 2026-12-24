@@ -41,7 +41,7 @@ export function CompetitorsSection({
   return (
     <EditableListSection
       title="Competitors"
-      hint="The sites you measure yourself against."
+      hint="The businesses you measure yourself against. For one without a website, enter its Instagram, Facebook or TikTok profile. Add names too: AI answers are matched by them."
       addLabel="Add competitor"
       emptyTitle="No competitors yet"
       emptyDescription="Add the sites you compete with, or ask your agent to find them from your rankings and save them here."
@@ -111,9 +111,9 @@ function CompetitorForm({
           onChange={(event) =>
             setDraft({ ...draft, domain: event.target.value })
           }
-          placeholder="competitor.com"
+          placeholder="competitor.com or instagram.com/competitor"
           maxLength={255}
-          aria-label="Competitor domain"
+          aria-label="Competitor website or social profile"
         />
         <Input
           value={draft.name}

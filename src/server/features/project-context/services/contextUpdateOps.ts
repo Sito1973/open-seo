@@ -1,5 +1,6 @@
 import { normalizeBacklinksTarget } from "@/server/lib/dataforseoBacklinksTarget";
 import { AppError } from "@/server/lib/errors";
+import { isSocialNetwork, socialProfile } from "@/server/lib/socialHandles";
 import {
   CUSTOM_SECTION_KEY_PREFIX,
   PROSE_MAX_CHARS,
@@ -33,6 +34,24 @@ function normalizeKeyPageUrl(raw: string): string {
   const href = url.toString();
   // "example.com" round-trips as "example.com/"; keep the bare-host form.
   return url.pathname === "/" && !url.search ? href.replace(/\/$/, "") : href;
+}
+
+/**
+ * How a competitor is stored, so the same business entered as a URL, with www,
+ * or in caps is one row: its website's domain, as for the project's own, or its
+ * social profile when it has no website.
+ */
+export function normalizeCompetitorDomain(raw: string): string {
+  const profile = socialProfile(raw);
+  if (profile) return profile;
+  const domain = normalizeBacklinksTarget(raw, { scope: "domain" }).apiTarget;
+  if (isSocialNetwork(domain)) {
+    throw new AppError(
+      "VALIDATION_ERROR",
+      `"${raw.trim().slice(0, 80)}" does not say which business it is. Pass its website or, if it has none, its own profile: instagram.com/elasador, facebook.com/elasador or tiktok.com/@elasador.`,
+    );
+  }
+  return domain;
 }
 
 // Turning a batch of patch ops into the writes it implies. Kept apart from the
@@ -158,11 +177,7 @@ export function resolveContextUpdates(
     if ("addCompetitors" in update) {
       const rows = dedupeBy(
         update.addCompetitors.map((competitor) => ({
-          // Same canonicalization as the project's own domain, so the same
-          // competitor entered as a URL, with www, or in caps is one row.
-          domain: normalizeBacklinksTarget(competitor.domain, {
-            scope: "domain",
-          }).apiTarget,
+          domain: normalizeCompetitorDomain(competitor.domain),
           name: competitor.name ?? null,
           notes: competitor.notes ?? null,
         })),
@@ -181,9 +196,9 @@ export function resolveContextUpdates(
     }
 
     if ("removeCompetitors" in update) {
-      const removed = update.removeCompetitors.map(
-        (domain) =>
-          normalizeBacklinksTarget(domain, { scope: "domain" }).apiTarget,
+      // A network saved bare, before profiles were kept, must stay removable.
+      const removed = update.removeCompetitors.map((domain) =>
+        domains.has(domain) ? domain : normalizeCompetitorDomain(domain),
       );
       resolved.push({ kind: "deleteCompetitors", domains: removed });
       for (const domain of removed) domains.delete(domain);

@@ -79,7 +79,8 @@ export function aiBrands(
   for (const c of competitors)
     if (!brands.has(c.domain))
       brands.set(c.domain, {
-        name: c.name ?? c.domain,
+        // The app saves a blank name as "".
+        name: c.name || c.domain,
         domain: c.domain,
         own: false,
       });

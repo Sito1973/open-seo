@@ -56,6 +56,7 @@ export interface AiPrompt {
 }
 export interface AiBrand {
   name: string;
+  /** Its website or, for a competitor without one, instagram.com/handle. */
   domain: string;
   own: boolean;
 }
@@ -232,7 +233,7 @@ export interface AiBrandResult {
   domain: string;
   own: boolean;
   mentioned: boolean;
-  /** The answer cites a page on the brand's website. */
+  /** The answer cites a page on the brand's website or social profile. */
   cited: boolean;
   /** The answer links the brand's Google listing. */
   listingCited: boolean;

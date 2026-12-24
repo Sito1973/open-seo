@@ -24,6 +24,7 @@ import {
   searchGoogleCandidates,
 } from "@/server/features/serp/services/googleCandidates";
 import { readSite } from "@/server/lib/scrape";
+import { socialProfile } from "@/server/lib/socialHandles";
 import {
   MAX_SUGGESTED_KEYWORDS,
   WEBSITE_UNREADABLE_MESSAGE,
@@ -399,6 +400,8 @@ export async function researchWebsite(
           "INTERNAL_ERROR",
           "A competitor could not be verified. Please try again.",
         );
+      // A business without a website is known by its profile, not its network.
+      competitor.domain = socialProfile(competitor.sourceUrl) ?? sourceDomain;
     }
     return research;
   } finally {

@@ -1,6 +1,7 @@
 import { getDomainWithoutSuffix } from "tldts";
 import { ProjectContextRepository } from "@/server/features/project-context/repositories/ProjectContextRepository";
 import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
+import { isSocialNetwork } from "@/server/lib/socialHandles";
 import type { KeywordIntent } from "@/types/keywords";
 
 // OpenSEO's own search intent for Spanish keywords, for the self-hosted
@@ -109,7 +110,10 @@ export async function loadIntentRules(
     project?.domain ? getDomainWithoutSuffix(project.domain) : null,
     ...competitors.flatMap((competitor) => [
       competitor.name,
-      getDomainWithoutSuffix(competitor.domain),
+      // A social profile's domain name is its network's: "instagram".
+      isSocialNetwork(competitor.domain)
+        ? null
+        : getDomainWithoutSuffix(competitor.domain),
     ]),
   ];
   const brandTerms = new Set(

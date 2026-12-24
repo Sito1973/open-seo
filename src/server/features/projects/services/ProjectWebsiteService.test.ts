@@ -90,6 +90,8 @@ const accepted = {
       notes: "Researched notes",
     },
     { name: "New rival", domain: "new-rival.com", notes: "New notes" },
+    // A competitor without a website is kept by its social profile.
+    { name: "El Asador", domain: "instagram.com/elasador", notes: "" },
     // Cross the D1 chunk boundary: earlier inserts must not block later ones.
     ...Array.from({ length: 10 }, (_, index) => ({
       name: `Extra rival ${index}`,

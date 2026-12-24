@@ -2,6 +2,7 @@ import { runBatch } from "@/db/runBatch";
 import { ProjectContextRepository } from "@/server/features/project-context/repositories/ProjectContextRepository";
 import { resolveContextUpdates } from "@/server/features/project-context/services/contextUpdateOps";
 import { ReportTemplateRepository } from "@/server/features/reports/repositories/ReportTemplateRepository";
+import { isSocialNetwork } from "@/server/lib/socialHandles";
 import {
   CUSTOM_SECTION_KEY_PREFIX,
   PROJECT_CONTEXT_SECTION_KEYS,
@@ -267,6 +268,7 @@ export function renderProjectContextMarkdown(context: ProjectContext): string {
     context.competitors.map((competitor) =>
       [
         `- ${competitor.domain}`,
+        isSocialNetwork(competitor.domain) ? " (no website)" : "",
         competitor.name ? ` — ${competitor.name}` : "",
         competitor.notes ? ` (${competitor.notes})` : "",
       ].join(""),

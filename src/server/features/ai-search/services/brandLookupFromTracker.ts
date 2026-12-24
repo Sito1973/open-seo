@@ -9,6 +9,7 @@ import {
 } from "@/server/features/ai-visibility/services/aiVisibilityMatching";
 import { resolveResearchTarget } from "@/server/features/ai-search/services/brandLookup";
 import { resolveCompetitorGroups } from "@/server/features/ai-search/services/shareOfVoice";
+import { socialProfile } from "@/server/lib/socialHandles";
 import type { AiBrand, AiEngine } from "@/shared/ai-visibility";
 import {
   parseResearchTarget,
@@ -27,9 +28,9 @@ import type {
  * Brand Lookup for a self-hosted install without DataForSEO: the same result
  * shape, counted over the AI answers this project's prompt tracker collected
  * in the last 12 weeks. A brand counts in an answer as AI Visibility counts
- * it: its name or domain in the prose, a cited page on its site or a link to
- * its Google listing. No source reports AI search volume, so every volume
- * field stays null.
+ * it: its name or domain in the prose, a cited page on its site (or its social
+ * profile, for a competitor without one) or a link to its Google listing. No
+ * source reports AI search volume, so every volume field stays null.
  */
 
 const WINDOW_DAYS = 84;
@@ -62,6 +63,8 @@ type LookupBrand = {
   label: string;
   names: string[];
   site: ResearchTarget | null;
+  /** Instead of a site, for a competitor without one. */
+  profile: string | null;
   own: boolean;
 };
 
@@ -188,22 +191,27 @@ function lookupBrand(
         }) === 0,
   );
   const domain = detected.type === "domain" ? detected.value : brand?.domain;
-  const site = domain ? parseResearchTarget(domain, siteScope) : null;
+  // Read as a site, a social profile would take in its whole network.
+  const profile = domain ? socialProfile(domain) : null;
+  const site =
+    domain && !profile ? parseResearchTarget(domain, siteScope) : null;
   return {
     label: detected.value,
     names: [detected.value, brand?.name ?? ""],
     site: site?.ok ? site.target : null,
+    profile,
     own: brand?.own ?? false,
   };
 }
 
 function mentions(answer: Answer, brand: LookupBrand): boolean {
-  const site = brand.site;
+  const { site, profile } = brand;
   return (
     aiMentionSpans(answer.text, brand.names).length > 0 ||
     answer.sources.some(
       (source) =>
         (site !== null && urlMatchesResearchTarget(source.url, site)) ||
+        (profile !== null && socialProfile(source.url) === profile) ||
         brand.names.some((name) => isGoogleListingOf(source, name)),
     )
   );

@@ -17,6 +17,9 @@ const MAX_SEARCHES = 2;
 const PAGE_TEXT_CHARS = 1500;
 const OVERVIEW_EXCERPT_CHARS = 600;
 
+const WHO_COMPETES =
+  "Directories, delivery apps, social networks and media are not competitors. A business that has only a social profile can be one: save the profile (instagram.com/elasador) as its domain.";
+
 type Missing = { overview: boolean; competitors: boolean; keywords: boolean };
 
 /** A search for the brand itself finds the brand, not its competitors. */
@@ -40,8 +43,8 @@ function guidanceFor(
       "Write a two-to-four sentence business overview from sitePages: overview holds only a raw excerpt of the homepage.",
     missing.competitors &&
       (searched
-        ? "Pick up to five businesses that sell the same thing to the same customers from searches; the local pack lists nearby businesses. Directories, delivery apps, social networks and media are not competitors. Run get_serp_results for more searches if these are not enough."
-        : "Run get_serp_results for one or two searches a customer would type to find this kind of business (for a restaurant, its dish or cuisine and its city), then pick up to five businesses that sell the same thing to the same customers. Directories, delivery apps, social networks and media are not competitors."),
+        ? `Pick up to five businesses that sell the same thing to the same customers from searches; the local pack lists nearby businesses. ${WHO_COMPETES} Run get_serp_results for more searches if these are not enough.`
+        : `Run get_serp_results for one or two searches a customer would type to find this kind of business (for a restaurant, its dish or cuisine and its city), then pick up to five businesses that sell the same thing to the same customers. ${WHO_COMPETES}`),
     missing.keywords &&
       "Draft five topics of one to three words, most important first, each with five distinct questions a customer would ask an AI assistant when choosing this kind of business, in the project's language and country, without the brand name. Add up to fifteen more short keywords. suggestedKeywords, relatedSearches and peopleAlsoAsk are Google's own candidates to start from.",
   ].filter((step): step is string => Boolean(step));

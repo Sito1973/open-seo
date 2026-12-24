@@ -52,7 +52,7 @@ export function WebsiteCompetitorRow({
         {editing ? (
           <Input
             aria-label={`Competitor ${index + 1} website`}
-            placeholder="example.com"
+            placeholder="example.com or instagram.com/example"
             required
             maxLength={255}
             value={competitor.domain}

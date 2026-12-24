@@ -142,4 +142,37 @@ describe("brandLookupFromTracker", () => {
     );
     expect(byName.totalMentions).toBe(3);
   });
+
+  it("counts only its own profile for a competitor without a website", async () => {
+    await testDb.client.execute(
+      "INSERT INTO project_competitors (id, project_id, domain, name, updated_by) VALUES ('rival', 'project', 'instagram.com/elasador', 'El Asador', 'user')",
+    );
+    await seedRun("2026-10-14T08:00:00.000Z", [
+      {
+        markdown: "This grill.",
+        sources: [
+          { url: "https://www.instagram.com/ElAsador/reel/Abc/", title: null },
+        ],
+      },
+      {
+        markdown: "Another grill.",
+        sources: [{ url: "https://www.instagram.com/labrasa/", title: null }],
+      },
+    ]);
+
+    const result = await brandLookupFromTracker(
+      {
+        projectId: "project",
+        query: "El Asador",
+        competitors: [],
+        locationCode: 2840,
+        languageCode: "en",
+      },
+      now,
+    );
+
+    expect(result.topQueries.map((row) => row.question)).toEqual([
+      "Question 0?",
+    ]);
+  });
 });

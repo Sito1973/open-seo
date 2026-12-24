@@ -9,13 +9,13 @@ import {
 } from "./aiVisibilityMatching";
 
 const brand = { name: "OpenSEO", domain: "openseo.so" };
-function answer(text: string, citedHosts: string[] = []): ParsedAiAnswer {
+function answer(text: string, citedPages: string[] = []): ParsedAiAnswer {
   return {
     answerMarkdown: text,
     answerText: text,
-    citations: citedHosts.map((domain, index) => ({
-      url: `https://${domain}/guide`,
-      domain,
+    citations: citedPages.map((page, index) => ({
+      url: `https://${page}`,
+      domain: new URL(`https://${page}`).hostname,
       title: null,
       position: index + 1,
       placement: null,
@@ -79,6 +79,20 @@ describe("brand citations", () => {
       );
     },
   );
+});
+
+describe("a competitor known by its social profile", () => {
+  const rival = { name: "El Asador", domain: "instagram.com/elasador" };
+  it.each([
+    ["www.instagram.com/ElAsador/", true],
+    ["www.instagram.com/elasador/reel/Abc/", true],
+    ["www.instagram.com/labrasa/", false],
+    ["www.instagram.com/p/Abc/", false],
+  ])("is cited by %s: %s", (page, cited) => {
+    expect(matchAiBrand(answer("Other grills.", [page]), rival).cited).toBe(
+      cited,
+    );
+  });
 });
 
 describe("Google listings", () => {

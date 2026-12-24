@@ -1,4 +1,5 @@
 import { sort } from "remeda";
+import { isSocialNetwork, socialProfile } from "@/server/lib/socialHandles";
 import type { AiBrand, AiSource } from "@/shared/ai-visibility";
 import type { ParsedAiAnswer } from "../providers/dataforseoEvidence";
 
@@ -6,6 +7,19 @@ export function ownedAiDomain(hostname: string, owned: string): boolean {
   const host = hostname.toLowerCase().replace(/^www\./, "");
   const domain = owned.toLowerCase().replace(/^www\./, "");
   return !!domain && (host === domain || host.endsWith(`.${domain}`));
+}
+
+/**
+ * Whether a cited page is on a brand's website or, for a competitor known by
+ * its social profile, is that profile or one of its posts.
+ */
+function ownedAiPage(
+  { url, domain }: Pick<AiSource, "url" | "domain">,
+  owned: string,
+): boolean {
+  return isSocialNetwork(owned)
+    ? socialProfile(url) === owned
+    : ownedAiDomain(domain, owned);
 }
 
 // How answers link a business's Google listing: Google's own viewer, Maps, or a
@@ -41,14 +55,13 @@ export function isGoogleListingOf(
   );
 }
 
-/** Whether a source is a brand's own: a page on its website or its Google listing. */
+/** Whether a source is a brand's own: a page of its own or its Google listing. */
 export function ownedAiSource(
   source: Pick<AiSource, "url" | "domain" | "title">,
   brand: Pick<AiBrand, "name" | "domain">,
 ): boolean {
   return (
-    ownedAiDomain(source.domain, brand.domain) ||
-    isGoogleListingOf(source, brand.name)
+    ownedAiPage(source, brand.domain) || isGoogleListingOf(source, brand.name)
   );
 }
 
@@ -107,7 +120,7 @@ export function aiMentionSpans(
 
 /**
  * A brand is mentioned when its name or domain appears in the answer prose,
- * and cited when the answer cites a page on its domain. A generic brand name
+ * and cited when the answer cites a page of its own. A generic brand name
  * can count as a mention of something else; that is accepted for simplicity.
  */
 export function matchAiBrand(
@@ -118,7 +131,7 @@ export function matchAiBrand(
   return {
     mentioned: spans.length > 0,
     cited: answer.citations.some((citation) =>
-      ownedAiDomain(citation.domain, brand.domain),
+      ownedAiPage(citation, brand.domain),
     ),
     firstMention: spans[0]?.start ?? null,
   };

@@ -6,6 +6,7 @@ import {
 import { isHostedServerAuthMode } from "@/server/lib/runtime-env";
 import type { ContextAuthor } from "@/types/schemas/projectContext";
 import { ProjectContextRepository } from "@/server/features/project-context/repositories/ProjectContextRepository";
+import { normalizeCompetitorDomain } from "@/server/features/project-context/services/contextUpdateOps";
 import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
 import { saveWebsiteSetup } from "@/server/features/projects/repositories/ProjectWebsiteRepository";
 import { researchWebsite } from "@/server/features/projects/services/websiteResearch";
@@ -76,9 +77,7 @@ async function save(
   // research was running or the review was open. Setup never edits that list.
   if (existing.length) accepted.competitors = [];
   for (const competitor of accepted.competitors) {
-    competitor.domain = normalizeBacklinksTarget(competitor.domain, {
-      scope: "domain",
-    }).apiTarget;
+    competitor.domain = normalizeCompetitorDomain(competitor.domain);
     if (competitor.domain === accepted.domain)
       throw new AppError(
         "VALIDATION_ERROR",

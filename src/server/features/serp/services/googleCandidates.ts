@@ -6,6 +6,7 @@ import {
 } from "@/server/lib/brightDataSerp";
 import { domainOf } from "@/server/lib/brightDataSerpSections";
 import { buildCacheKey, getCached, setCached } from "@/server/lib/r2-cache";
+import { isSocialNetwork, socialProfile } from "@/server/lib/socialHandles";
 import { normalizeAiSuggestion } from "@/shared/ai-prompt-suggestions";
 import {
   googleSearchCandidatesSchema,
@@ -60,6 +61,15 @@ export async function projectSearchTracker(project: {
 }
 
 /**
+ * What a result would be saved under as a competitor: its site or, when Google
+ * only links its social profile, that profile. Null for a post that does not
+ * say whose it is.
+ */
+function competitorDomainOf(url: string | null): string | null {
+  return url && isSocialNetwork(url) ? socialProfile(url) : domainOf(url);
+}
+
+/**
  * The first Google results page for one query from Bright Data (one request
  * from the server's monthly budget, saved to the organization's SERP store),
  * reduced to the candidates a person or their AI agent picks from. Every
@@ -100,16 +110,16 @@ export async function searchGoogleCandidates(
   const candidates: GoogleSearchCandidates = {
     query: input.query,
     locationName: input.market.locationName ?? null,
-    organic: serp.organic.map(({ title, url, domain, description }) => ({
+    organic: serp.organic.map(({ title, url, description }) => ({
       title,
       url,
-      domain,
+      domain: competitorDomainOf(url),
       description,
     })),
     localPack: serp.localPack.map((item) => ({
       name: item.title,
       url: item.url,
-      domain: domainOf(item.url),
+      domain: competitorDomainOf(item.url),
       rating: item.rating,
       reviewsCount: item.reviewsCount,
     })),

@@ -48,7 +48,8 @@ export const projectCompetitors = pgTable(
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
     // Normalized bare host (lowercase, no protocol/www), so agents adding the
-    // same competitor from different surfaces upsert onto one row.
+    // same competitor from different surfaces upsert onto one row. For a
+    // business without a website, its social profile: instagram.com/handle.
     domain: text("domain").notNull(),
     name: text("name"),
     notes: text("notes"),

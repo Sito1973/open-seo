@@ -192,6 +192,67 @@ describe("project context service", () => {
     );
   });
 
+  it("keeps and removes a competitor without a website by its social profile", async () => {
+    await applyContextUpdates(
+      "project_1",
+      [
+        {
+          addCompetitors: [
+            {
+              domain: "https://www.instagram.com/ElAsador/",
+              name: "El Asador",
+            },
+            { domain: "instagram.com/labrasa" },
+          ],
+        },
+        { removeCompetitors: ["https://www.tiktok.com/@LaBrasa"] },
+      ],
+      "mcp",
+    );
+
+    expect(mocks.upsertCompetitors).toHaveBeenCalledWith(
+      expect.anything(),
+      "project_1",
+      [
+        { domain: "instagram.com/elasador", name: "El Asador", notes: null },
+        { domain: "instagram.com/labrasa", name: null, notes: null },
+      ],
+      "mcp",
+    );
+    expect(mocks.deleteCompetitors).toHaveBeenCalledWith(
+      expect.anything(),
+      "project_1",
+      ["tiktok.com/@labrasa"],
+    );
+  });
+
+  it("refuses a social network without a profile", async () => {
+    await expect(
+      applyContextUpdates(
+        "project_1",
+        [{ addCompetitors: [{ domain: "https://www.instagram.com/" }] }],
+        "mcp",
+      ),
+    ).rejects.toThrow("does not say which business it is");
+    expect(mocks.upsertCompetitors).not.toHaveBeenCalled();
+  });
+
+  it("still removes a social network saved before it was refused", async () => {
+    mocks.listCompetitors.mockResolvedValue([{ domain: "instagram.com" }]);
+
+    await applyContextUpdates(
+      "project_1",
+      [{ removeCompetitors: ["instagram.com"] }],
+      "user",
+    );
+
+    expect(mocks.deleteCompetitors).toHaveBeenCalledWith(
+      expect.anything(),
+      "project_1",
+      ["instagram.com"],
+    );
+  });
+
   describe("caps", () => {
     const fullCompetitorList = Array.from({ length: 100 }, (_, index) => ({
       domain: `competitor${index}.com`,

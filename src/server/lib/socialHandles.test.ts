@@ -3,6 +3,7 @@ import {
   parseFacebookPage,
   parseInstagramUsername,
   parseTiktokUsername,
+  socialProfile,
 } from "./socialHandles";
 
 it.each([
@@ -31,4 +32,21 @@ it.each([
   [parseFacebookPage, "El Asador de la Doce"],
 ])("%o refuses %s, which does not name an account", (parse, input) => {
   expect(() => parse(input)).toThrow(/is not a/);
+});
+
+it.each([
+  // A post under the profile's address says whose it is.
+  ["https://www.Instagram.com/ElAsador/reel/Abc/", "instagram.com/elasador"],
+  ["m.facebook.com/profile.php?id=6150000001", "facebook.com/6150000001"],
+  ["tiktok.com/@ElAsador?lang=es", "tiktok.com/@elasador"],
+  // What is stored reads back as itself.
+  ["facebook.com/6150000001", "facebook.com/6150000001"],
+  // Handles can hold dots, so the parsers alone take these hosts for accounts.
+  ["instagram.com", null],
+  ["https://www.facebook.com/", null],
+  ["ads.tiktok.com", null],
+  ["https://www.instagram.com/p/Abc/", null],
+  ["elasador.co/instagram.com/elasador", null],
+])("the social profile in %s is %s", (address, profile) => {
+  expect(socialProfile(address)).toBe(profile);
 });
