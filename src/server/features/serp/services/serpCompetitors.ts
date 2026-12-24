@@ -229,7 +229,8 @@ function tallyCompetitors(
     };
     if (options.sections.includes("organic")) {
       for (const item of page.organic) {
-        if (!item.domain) continue;
+        // Google's own pages (a redirect, Maps, another search) do not compete.
+        if (!item.domain || item.domain.startsWith("google.")) continue;
         const domain = siteOf(item.domain, options.includeSubdomains);
         see(tallyFor(domain, domain, null), "organic", item.position);
       }

@@ -257,6 +257,17 @@ async function recordFirstPage(input: SerpRequest, page: SerpPage) {
   }
 }
 
+/**
+ * Google has organic results for almost any search, so a first page without
+ * them is one Bright Data did not parse: a failure, never "not ranking".
+ */
+function unreadablePage(): AppError {
+  return new AppError(
+    "UPSTREAM_UNAVAILABLE",
+    "Bright Data could not read the Google results page: it came back without organic results.",
+  );
+}
+
 function httpError(status: number, detail: string): AppError {
   if (status === 401 || status === 403 || status === 407) {
     return new AppError(
@@ -388,8 +399,9 @@ type ResumeAfter = { pages: number; organicCount: number };
  * with `targetDomain`, at the page where that domain ranks, so no page past
  * either is bought. Positions count organic results only, in Google's order
  * across pages. The first page is saved to the SERP observation store as soon
- * as it arrives. With `resume`, paging starts after those pages and numbers
- * positions after their organic results.
+ * as it arrives, unless it could not be read, which fails the whole search.
+ * With `resume`, paging starts after those pages and numbers positions after
+ * their organic results.
  */
 async function fetchOrganicPages(
   config: BrightDataSerp,
@@ -407,7 +419,10 @@ async function fetchOrganicPages(
       ...input,
       start: index * RESULTS_PER_PAGE,
     });
-    if (index === 0) await recordFirstPage(input, result.page);
+    if (index === 0) {
+      if (result.page.organic.length === 0) throw unreadablePage();
+      await recordFirstPage(input, result.page);
+    }
     fetched.push(result);
     if (
       result.page.organic.length === 0 ||
@@ -491,8 +506,10 @@ export async function fetchBrightDataSerp(
  * prompt, as Bright Data parsed it: undefined when the page has none. One
  * desktop request from the budget, as DataForSEO checks AI Overviews on
  * desktop, and the page is saved to the SERP observation store like every
- * first page. Bright Data does not wait for an AI Overview that Google loads
- * after the page (see fetchSerpPage), so some are missed.
+ * first page. A page without organic results still answers the prompt when it
+ * has an AI Overview; without either, it could not be read. Bright Data does
+ * not wait for an AI Overview that Google loads after the page (see
+ * fetchSerpPage), so some are missed.
  */
 export async function fetchBrightDataAiOverview(
   config: BrightDataSerp,
@@ -514,7 +531,8 @@ export async function fetchBrightDataAiOverview(
     },
   };
   const { page } = await fetchSerpPage(config, { ...request, start: 0 });
-  await recordFirstPage(request, page);
+  if (page.organic.length > 0) await recordFirstPage(request, page);
+  else if (!page.ai_overview) throw unreadablePage();
   return page.ai_overview;
 }
 
@@ -547,9 +565,7 @@ export async function checkRankOnBrightData(
     targetDomain: input.targetDomain,
     observation: { organizationId: input.organizationId, origin: "rank_check" },
   };
-  // A saved page without organic results (a layout Bright Data did not
-  // parse) is not reused: it would read as "not ranking" for days.
-  const saved = input.reuseFirstPage
+  const stored = input.reuseFirstPage
     ? await SerpObservationRepository.findLatest({
         ...input,
         since: new Date(
@@ -557,7 +573,6 @@ export async function checkRankOnBrightData(
         ).toISOString(),
       })
     : null;
-  const stored = saved && saved.organic.length > 0 ? saved : null;
 
   let organic: Array<{ position: number; url: string | null }>;
   let features: string[];

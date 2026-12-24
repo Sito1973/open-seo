@@ -8,6 +8,7 @@ import {
   serpObservations,
 } from "@/db/schema";
 import { normalizeKeyword } from "@/server/features/keywords/services/research/helpers";
+import { isGoogleRedirect } from "@/shared/google-serp-url";
 
 type ObservationRow = typeof serpObservations.$inferInsert;
 type ResultRow = Omit<
@@ -117,9 +118,20 @@ async function readPages<Observation extends { id: string }>(
 }
 
 /**
+ * Whether a saved page says who ranks. Pages saved by older versions can hide
+ * sites behind Google's redirect links, or have no organic results at all.
+ */
+function showsWhoRanks(page: { organic: Array<{ url: string | null }> }) {
+  return (
+    page.organic.length > 0 &&
+    !page.organic.some((row) => row.url && isGoogleRedirect(row.url))
+  );
+}
+
+/**
  * The organization's latest first page for this search observed at or after
- * `since` (an ISO timestamp), or null. Another organization's pages never
- * match.
+ * `since` (an ISO timestamp), or null when there is none or it does not say
+ * who ranks. Another organization's pages never match.
  */
 async function findLatest(input: SerpSearch & { since: string }) {
   const search = searchColumns(input);
@@ -140,13 +152,13 @@ async function findLatest(input: SerpSearch & { since: string }) {
     .limit(1);
   if (!observation) return null;
   const [page] = await readPages([observation]);
-  return page ?? null;
+  return page && showsWhoRanks(page) ? page : null;
 }
 
 /**
  * For each keyword, the organization's latest first page of it in this market
  * observed at or after `since`, from either device. Keyed by normalized
- * keyword; a keyword without one is missing.
+ * keyword; a keyword without one that says who ranks is missing.
  */
 async function findLatestForKeywords(
   input: SerpMarket & { keywords: string[]; since: string },
@@ -181,7 +193,9 @@ async function findLatestForKeywords(
       latest.set(observation.keyword, observation);
   }
   const pages = await readPages([...latest.values()]);
-  return new Map(pages.map((page) => [page.keyword, page]));
+  return new Map(
+    pages.filter(showsWhoRanks).map((page) => [page.keyword, page]),
+  );
 }
 
 export const SerpObservationRepository = {

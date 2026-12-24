@@ -27,11 +27,11 @@ const runId = "run";
 const market = { locationCode: 2840, languageCode: "en" };
 
 /** One parsed Google page in Bright Data's JSON envelope. */
-function brightDataPage(aiOverview: Record<string, unknown>) {
+function brightDataPage(page: Record<string, unknown>) {
   return Response.json({
     status_code: 200,
     headers: {},
-    body: JSON.stringify({ organic: [], ai_overview: aiOverview }),
+    body: JSON.stringify(page),
   });
 }
 
@@ -67,18 +67,21 @@ beforeEach(async () => {
 it("collects a scheduled Google AI Overview live from Bright Data, saving the answer and its page", async () => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
     brightDataPage({
-      texts: [
-        {
-          snippet: "Popular tools:",
-          list: [
-            { snippet: "Ahrefs for backlinks." },
-            { snippet: "OpenSEO for rank tracking." },
-          ],
-        },
-      ],
-      references: [
-        { href: "https://openseo.so/rank-tracker", title: "Rank tracker" },
-      ],
+      organic: [{ link: "https://ahrefs.com/" }],
+      ai_overview: {
+        texts: [
+          {
+            snippet: "Popular tools:",
+            list: [
+              { snippet: "Ahrefs for backlinks." },
+              { snippet: "OpenSEO for rank tracking." },
+            ],
+          },
+        ],
+        references: [
+          { href: "https://openseo.so/rank-tracker", title: "Rank tracker" },
+        ],
+      },
     }),
   );
 
@@ -117,7 +120,10 @@ it("collects a scheduled Google AI Overview live from Bright Data, saving the an
 it("saves an AI Overview that Bright Data returned without its text as no answer, with a note saying why", async () => {
   vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
     brightDataPage({
-      references: [{ href: "https://ahrefs.com/blog/", title: "Ahrefs" }],
+      organic: [],
+      ai_overview: {
+        references: [{ href: "https://ahrefs.com/blog/", title: "Ahrefs" }],
+      },
     }),
   );
 
@@ -130,4 +136,18 @@ it("saves an AI Overview that Bright Data returned without its text as no answer
   const answer = await repo.getObservation("answer");
   expect(answer).toMatchObject({ status: "completed", answerMarkdown: null });
   expect(answer?.error).toContain("without its text");
+});
+
+it("fails an answer whose page could not be read, instead of saying Google showed no AI Overview", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    brightDataPage({ organic: [] }),
+  );
+
+  await collectAiLiveBatch(runId, customer, market, [
+    { tag: "answer", prompt: "Which SEO tools?", engine: "google_ai_overview" },
+  ]);
+
+  const answer = await repo.getObservation("answer");
+  expect(answer?.status).toBe("failed");
+  expect(answer?.error).toContain("could not read the Google results page");
 });

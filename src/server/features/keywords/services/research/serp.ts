@@ -238,9 +238,8 @@ async function getBrightDataAnalysis(
     items,
     depth,
     maxDepth: BRIGHTDATA_MAX_DEPTH,
-    ...(items.length === 0 ? { reason: "no_organic_results" as const } : {}),
   };
-  if (items.length > 0) cacheSnapshot(cacheKey, result);
+  cacheSnapshot(cacheKey, result);
   return result;
 }
 

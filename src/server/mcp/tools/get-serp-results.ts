@@ -328,17 +328,15 @@ async function getBrightDataSerpResults(
           reviews_count: item.reviewsCount,
         }));
         const sections = serpSectionRows(serp);
-        if (organic.length > 0 || localPack.length > 0) {
-          waitUntil(
-            setCached(
-              cacheKey,
-              { organic, localPack, sections },
-              SERP_RESULTS_CACHE_TTL_SECONDS,
-            ).catch((error) => {
-              console.error("mcp.serp-results.cache-write failed:", error);
-            }),
-          );
-        }
+        waitUntil(
+          setCached(
+            cacheKey,
+            { organic, localPack, sections },
+            SERP_RESULTS_CACHE_TTL_SECONDS,
+          ).catch((error) => {
+            console.error("mcp.serp-results.cache-write failed:", error);
+          }),
+        );
         return {
           keyword: q.keyword,
           ok: true as const,
@@ -363,9 +361,7 @@ async function getBrightDataSerpResults(
   const blocks = results.map((r) => {
     if (!r.ok) return `"${r.keyword}": FAILED — ${r.error}`;
     const lines = [
-      r.organic.length === 0
-        ? `"${r.keyword}" (0 organic results)`
-        : `"${r.keyword}" (${r.organic.length} organic results):\n${formatMcpTable(r.organic, SERP_ITEM_COLUMNS)}`,
+      `"${r.keyword}" (${r.organic.length} organic results):\n${formatMcpTable(r.organic, SERP_ITEM_COLUMNS)}`,
     ];
     if (r.localPack.length > 0) {
       lines.push(

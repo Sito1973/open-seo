@@ -55,7 +55,9 @@ function answerPages(pages: Record<string, unknown>) {
     return Response.json({
       status_code: 200,
       headers: {},
-      body: JSON.stringify(pages[keyword] ?? { organic: [] }),
+      body: JSON.stringify(
+        pages[keyword] ?? { organic: organic("https://a.com/") },
+      ),
     });
   });
 }
@@ -143,6 +145,69 @@ it("answers from this organization's saved pages and searches only the rest live
       { keyword: "pizza pereira", source: "live", device: "mobile" },
     ],
   });
+});
+
+it("searches again a page saved behind Google's redirects, and never counts Google as a competitor", async () => {
+  await SerpObservationRepository.record({
+    organizationId: "organization",
+    keyword: "k1",
+    locationCode: 2170,
+    languageCode: "es",
+    device: "desktop",
+    origin: "serp_tool",
+    features: ["organic"],
+    results: [
+      {
+        section: "organic",
+        position: 1,
+        domain: "a.com",
+        url: "https://a.com/",
+      },
+      {
+        section: "organic",
+        position: 2,
+        domain: "google.com.co",
+        url: "https://www.google.com.co/goto?url=CAES",
+      },
+    ],
+  });
+  answerPages({
+    k1: {
+      organic: [
+        ...organic("https://a.com/", "https://www.google.com.co/search?q=k1"),
+        // Neither its link nor the site shown under it says whose it is.
+        { link: "https://www.google.com.co/goto?url=CAES" },
+        ...organic("https://b.com/"),
+      ],
+    },
+  });
+
+  const result = await findCompetitors(["k1"]);
+
+  expect(result.structuredContent).toMatchObject({
+    competitors: [
+      { domain: "a.com", keywords_positions: { k1: 1 } },
+      { domain: "b.com", keywords_positions: { k1: 4 } },
+    ],
+    keywords: [{ keyword: "k1", source: "live" }],
+  });
+});
+
+it("reports a page that could not be read as not checked, not as a page without competitors", async () => {
+  answerPages({ k2: { organic: [] } });
+
+  const result = await findCompetitors(["k1", "k2"]);
+
+  expect(result.structuredContent).toMatchObject({
+    competitors: [{ domain: "a.com", visibility: 1 }],
+    keywords: [
+      { keyword: "k1", source: "live" },
+      { keyword: "k2", source: "failed" },
+    ],
+  });
+  expect(textContent(result)).toContain(
+    'Not checked: "k2": Bright Data could not read the Google results page',
+  );
 });
 
 it("searches at most 10 keywords live per call and reports the rest as not checked", async () => {

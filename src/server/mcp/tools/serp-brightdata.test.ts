@@ -283,6 +283,24 @@ it("drops a section Bright Data reshapes and reports the AI Overview as not dete
   expect(textContent(result)).toContain("AI Overview: not detected.");
 });
 
+it("says that a page without organic results could not be read, instead of answering none", async () => {
+  answerPages({
+    cafe: { organic: [], snack_pack: [{ name: "Café A" }] },
+  });
+
+  const result = await getSerpResultsTool.handler(
+    { projectId: "project_1", queries: [{ keyword: "cafe" }] },
+    toolContext,
+  );
+
+  expect(result.structuredContent).toMatchObject({
+    results: [{ keyword: "cafe", ok: false }],
+  });
+  expect(textContent(result)).toContain(
+    '"cafe": FAILED — Bright Data could not read the Google results page',
+  );
+});
+
 it("stops paging at the first empty page, so no page past Google's results is bought", async () => {
   mocks.fetch.mockImplementation(async (_url, init) => {
     const { url } = z
