@@ -228,13 +228,14 @@ type Ga4OverviewResult = Awaited<
   ReturnType<typeof Ga4OrganicOverviewService.getOrganicOverview>
 >;
 
-// These four MCP tools accept channel=all. landing_pages is Organic Search
-// only and has no channel argument.
+// These MCP tools accept channel=all. landing_pages is Organic Search only and
+// has no channel argument.
 const CHANNEL_SELECTABLE_REPORTS = new Set<
   Ga4ReportResult["request"]["reportKind"]
 >([
   "page_performance",
   "key_events",
+  "events",
   "ecommerce_performance",
   "audience_breakdown",
 ]);
@@ -410,7 +411,7 @@ export const getGoogleAnalyticsKeyEventsTool = {
   config: {
     title: "Get Google Analytics key events",
     description:
-      "Read active GA4 key events with counts and users by event or organic landing page. Previous-period comparison is available for the event breakdown. Reads only the GA4 property already connected to an OpenSEO project the caller is authorized to access. The server selects the Google account and property from that project's saved connection. Read-only and uses no OpenSEO credits.",
+      "Read active GA4 key events with counts and users by event or organic landing page. To count an event that is not marked as a key event, use get_google_analytics_events. Previous-period comparison is available for the event breakdown. Reads only the GA4 property already connected to an OpenSEO project the caller is authorized to access. The server selects the Google account and property from that project's saved connection. Read-only and uses no OpenSEO credits.",
     inputSchema: keyEventsInputSchema,
     outputSchema: reportOutputSchema,
     annotations: {
@@ -426,6 +427,49 @@ export const getGoogleAnalyticsKeyEventsTool = {
       kind: "key_events",
     }),
   ),
+};
+
+const eventsInputSchema = z.strictObject({
+  ...commonAnalyticsInputSchema,
+  eventName: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "Count only this event: its name exactly as the site sends it, e.g. generate_lead. Omit it to list every event.",
+    ),
+  breakdown: z
+    .enum([
+      "event",
+      "event_and_date",
+      "event_and_channel_group",
+      "event_and_landing_page",
+    ])
+    .optional()
+    .default("event"),
+  channel: z.enum(["organic_search", "all"]).optional().default("all"),
+  comparePreviousPeriod: z.boolean().optional().default(false),
+});
+type EventsArgs = z.infer<typeof eventsInputSchema>;
+
+export const getGoogleAnalyticsEventsTool = {
+  name: "get_google_analytics_events",
+  config: {
+    title: "Get Google Analytics events",
+    description:
+      "Count any GA4 event, marked as a key event or not (e.g. generate_lead), with its event count and users. Lists every event, or only eventName, optionally split by date, default channel group, or landing page. A date without the event has no row. All channels are counted by default; set channel to organic_search for Organic Search only. Previous-period comparison is available for the event and channel-group breakdowns. Reads only the GA4 property already connected to an OpenSEO project the caller is authorized to access. The server selects the Google account and property from that project's saved connection. Read-only and uses no OpenSEO credits.",
+    inputSchema: eventsInputSchema,
+    outputSchema: reportOutputSchema,
+    annotations: {
+      readOnlyHint: true,
+      openWorldHint: true,
+      destructiveHint: false,
+    },
+  },
+  handler: createAnalyticsReportHandler<EventsArgs>("Events", (args) => ({
+    ...args,
+    kind: "events",
+  })),
 };
 
 const opportunityInputSchema = z.strictObject({

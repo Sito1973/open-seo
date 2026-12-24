@@ -86,6 +86,21 @@ describe("GA4 report enhancements", () => {
         audienceBreakdown: "country",
       }),
     ).toBe(false);
+    expect(
+      supportsComparison({
+        projectId: "project_1",
+        kind: "events",
+        breakdown: "event_and_channel_group",
+      }),
+    ).toBe(true);
+    // The days of the previous period never match the current ones.
+    expect(
+      supportsComparison({
+        projectId: "project_1",
+        kind: "events",
+        breakdown: "event_and_date",
+      }),
+    ).toBe(false);
   });
 
   it("returns evidence-backed source attribution diagnostics", () => {

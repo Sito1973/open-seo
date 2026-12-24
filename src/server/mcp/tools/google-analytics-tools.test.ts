@@ -91,6 +91,27 @@ describe("Google Analytics MCP tools", () => {
       },
     ],
     [
+      "events",
+      () =>
+        tools.getGoogleAnalyticsEventsTool.handler(
+          {
+            ...page,
+            eventName: "generate_lead",
+            breakdown: "event_and_date",
+            channel: "all",
+            comparePreviousPeriod: false,
+          },
+          toolContext,
+        ),
+      {
+        kind: "events",
+        eventName: "generate_lead",
+        breakdown: "event_and_date",
+        channel: "all",
+        comparePreviousPeriod: false,
+      },
+    ],
+    [
       "traffic_acquisition",
       () =>
         tools.getGoogleAnalyticsTrafficAcquisitionTool.handler(

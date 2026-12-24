@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- one import and one entry per MCP tool, see buildSamMcpTools */
 import {
   getAiVisibilityTrackerTool,
   generateAiVisibilityPromptsTool,
@@ -46,6 +47,7 @@ import { buildUpdateProjectContextTool } from "@/server/mcp/tools/project-contex
 import {
   getGoogleAnalyticsAudienceBreakdownTool,
   getGoogleAnalyticsEcommercePerformanceTool,
+  getGoogleAnalyticsEventsTool,
   getGoogleAnalyticsKeyEventsTool,
   getGoogleAnalyticsMeasurementHealthTool,
   getGoogleAnalyticsOrganicLandingPagesTool,
@@ -465,6 +467,7 @@ export function buildSamMcpTools(
     get_google_analytics_key_events: adaptObjectTool(
       getGoogleAnalyticsKeyEventsTool,
     ),
+    get_google_analytics_events: adaptObjectTool(getGoogleAnalyticsEventsTool),
     get_search_opportunities: adaptObjectTool(getSearchOpportunitiesTool),
     get_google_analytics_organic_overview: adaptObjectTool(
       getGoogleAnalyticsOrganicOverviewTool,

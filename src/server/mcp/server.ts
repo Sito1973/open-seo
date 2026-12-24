@@ -75,6 +75,7 @@ import {
 import {
   getGoogleAnalyticsAudienceBreakdownTool,
   getGoogleAnalyticsEcommercePerformanceTool,
+  getGoogleAnalyticsEventsTool,
   getGoogleAnalyticsKeyEventsTool,
   getGoogleAnalyticsMeasurementHealthTool,
   getGoogleAnalyticsOrganicLandingPagesTool,
@@ -309,6 +310,7 @@ export function createOpenSeoMcpServer(
   register(getGoogleAnalyticsOrganicLandingPagesTool);
   register(getGoogleAnalyticsPagePerformanceTool);
   register(getGoogleAnalyticsKeyEventsTool);
+  register(getGoogleAnalyticsEventsTool);
   register(getSearchOpportunitiesTool);
   register(getGoogleAnalyticsOrganicOverviewTool);
   register(getGoogleAnalyticsTrafficAcquisitionTool);

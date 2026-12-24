@@ -12,6 +12,7 @@ import {
   buildGa4ReportRequest,
   getGa4ReportConfiguration,
   type Ga4Channel,
+  type Ga4EventBreakdown,
   type Ga4ReportKind,
 } from "./Ga4ReportDefinitions";
 import {
@@ -34,7 +35,8 @@ export type Ga4ReportInput = {
   offset?: number;
   channel?: Ga4Channel;
   includeDate?: boolean;
-  breakdown?: "event" | "event_and_landing_page";
+  eventName?: string;
+  breakdown?: Ga4EventBreakdown;
   acquisitionBreakdown?: "channel_group" | "source_medium" | "campaign";
   ecommerceBreakdown?: "item" | "landing_page";
   ecommerceOnlyWithTransactions?: boolean;
@@ -258,7 +260,7 @@ async function runReport(input: Ga4ReportInput, opts: { now?: Date } = {}) {
   if (input.comparePreviousPeriod && !supportsComparison(input)) {
     throw new Ga4ReportError(
       "validation_error",
-      "Previous-period comparison is only available for event key events, channel-group acquisition, device audiences, and new-versus-returning audiences.",
+      "Previous-period comparison is only available for event key events, events by name or channel group, channel-group acquisition, device audiences, and new-versus-returning audiences.",
     );
   }
   const fetchCompleteReport = needsCompleteReport(input);

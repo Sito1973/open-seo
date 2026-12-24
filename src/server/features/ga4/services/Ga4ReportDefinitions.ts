@@ -1,10 +1,16 @@
 import type { Ga4RunReportRequest } from "@/server/lib/ga4Client";
 
 export type Ga4Channel = "organic_search" | "all";
+export type Ga4EventBreakdown =
+  | "event"
+  | "event_and_date"
+  | "event_and_channel_group"
+  | "event_and_landing_page";
 export type Ga4ReportKind =
   | "landing_pages"
   | "page_performance"
   | "key_events"
+  | "events"
   | "traffic_acquisition"
   | "ecommerce_performance"
   | "site_search"
@@ -18,7 +24,8 @@ type Ga4ReportRequestInput = {
   limit: number;
   offset: number;
   includeDate?: boolean;
-  breakdown?: "event" | "event_and_landing_page";
+  eventName?: string;
+  breakdown?: Ga4EventBreakdown;
   acquisitionBreakdown?: "channel_group" | "source_medium" | "campaign";
   ecommerceBreakdown?: "item" | "landing_page";
   ecommerceOnlyWithTransactions?: boolean;
@@ -54,6 +61,11 @@ const REPORT_DEFINITIONS = {
     dimensions: ["eventName"],
     metrics: ["keyEvents", "totalUsers"],
     orderMetric: "keyEvents",
+  },
+  events: {
+    dimensions: ["eventName"],
+    metrics: ["eventCount", "totalUsers"],
+    orderMetric: "eventCount",
   },
   traffic_acquisition: {
     dimensions: ["sessionDefaultChannelGroup"],
@@ -115,6 +127,15 @@ function organicFilter() {
   };
 }
 
+function eventFilter(eventName: string) {
+  return {
+    filter: {
+      fieldName: "eventName",
+      stringFilter: { matchType: "EXACT", value: eventName },
+    },
+  };
+}
+
 function reportDefinition(input: Ga4ReportRequestInput) {
   if (
     input.kind === "ecommerce_performance" &&
@@ -155,11 +176,15 @@ function reportDimensions(
   if (input.kind === "page_performance" && input.includeDate) {
     dimensions.push("date");
   }
-  if (
-    input.kind === "key_events" &&
-    input.breakdown === "event_and_landing_page"
-  ) {
-    dimensions.push("hostName", "landingPage");
+  if (input.kind === "key_events" || input.kind === "events") {
+    dimensions.push(
+      ...{
+        event: [],
+        event_and_date: ["date"],
+        event_and_channel_group: ["sessionDefaultChannelGroup"],
+        event_and_landing_page: ["hostName", "landingPage"],
+      }[input.breakdown ?? "event"],
+    );
   }
   return dimensions;
 }
@@ -169,15 +194,7 @@ function reportFilter(input: Ga4ReportRequestInput): unknown {
     return {
       andGroup: {
         expressions: [
-          {
-            filter: {
-              fieldName: "eventName",
-              stringFilter: {
-                matchType: "EXACT",
-                value: "view_search_results",
-              },
-            },
-          },
+          eventFilter("view_search_results"),
           {
             notExpression: {
               filter: {
@@ -190,7 +207,11 @@ function reportFilter(input: Ga4ReportRequestInput): unknown {
       },
     };
   }
-  return input.channel === "organic_search" ? organicFilter() : undefined;
+  const organic =
+    input.channel === "organic_search" ? organicFilter() : undefined;
+  if (!input.eventName) return organic;
+  const event = eventFilter(input.eventName);
+  return organic ? { andGroup: { expressions: [event, organic] } } : event;
 }
 
 function metricFilter(input: Ga4ReportRequestInput): unknown {
@@ -228,7 +249,9 @@ function effectiveBreakdown(input: Ga4ReportRequestInput): string {
   if (input.kind === "page_performance") {
     return input.includeDate ? "page_and_date" : "page";
   }
-  if (input.kind === "key_events") return input.breakdown ?? "event";
+  if (input.kind === "key_events" || input.kind === "events") {
+    return input.breakdown ?? "event";
+  }
   if (input.kind === "traffic_acquisition") {
     return input.acquisitionBreakdown ?? "channel_group";
   }
