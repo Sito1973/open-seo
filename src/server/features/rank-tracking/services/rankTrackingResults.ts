@@ -202,3 +202,39 @@ function toDeviceResult(
     serpFeatures: parseSerpFeatures(snapshot.serpFeatures),
   };
 }
+
+/**
+ * Position history for one device over a tracker's last `runLimit` completed
+ * full runs, plus the keywords it currently tracks so callers can name rows.
+ */
+export async function getPositionHistory(input: {
+  configId: string;
+  projectId: string;
+  /** Defaults to desktop, or mobile for a mobile-only tracker. */
+  device?: "desktop" | "mobile";
+  runLimit: number;
+}) {
+  const { configId, projectId, runLimit } = input;
+  // The project-scoped config lookup is the authorization gate for the
+  // configId-keyed reads, so it runs first.
+  const config = await RankTrackingRepository.getConfigById({
+    configId,
+    projectId,
+  });
+  if (!config) {
+    throw new AppError("NOT_FOUND", "Rank tracking config not found");
+  }
+  const device =
+    input.device ?? (config.devices === "mobile" ? "mobile" : "desktop");
+  if (config.devices !== "both" && config.devices !== device) {
+    throw new AppError(
+      "VALIDATION_ERROR",
+      `This tracker only checks ${config.devices}.`,
+    );
+  }
+  const [keywords, cells] = await Promise.all([
+    RankTrackingRepository.getKeywordsForConfig(configId),
+    RankTrackingRepository.getPositionMatrix(configId, device, runLimit),
+  ]);
+  return { config, device, keywords, cells };
+}

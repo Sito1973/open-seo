@@ -30,7 +30,7 @@ import {
   resolveMarket,
 } from "@/shared/keyword-locations";
 import { rankCheckCostApprovalError } from "./rankCheckApproval";
-import { getLatestResults } from "./rankTrackingResults";
+import { getLatestResults, getPositionHistory } from "./rankTrackingResults";
 import { toRankTrackingTimestamp } from "@/server/features/rank-tracking/rankTrackingTimestamps";
 import { RankTrackingKeywordService } from "./RankTrackingKeywordService";
 
@@ -415,39 +415,6 @@ async function getTracker(configId: string, projectId: string) {
   const config = await getValidatedConfig(configId, projectId);
   const results = await getLatestResults(configId, projectId);
   return { config, results };
-}
-
-/**
- * Position history for one device over a tracker's last `runLimit` completed
- * full runs, plus the keywords it currently tracks so callers can name rows.
- */
-async function getPositionHistory(input: {
-  configId: string;
-  projectId: string;
-  /** Defaults to desktop, or mobile for a mobile-only tracker. */
-  device?: "desktop" | "mobile";
-  runLimit: number;
-}) {
-  // The project-scoped config lookup is the authorization gate for the
-  // configId-keyed reads, so it runs first.
-  const config = await getValidatedConfig(input.configId, input.projectId);
-  const device =
-    input.device ?? (config.devices === "mobile" ? "mobile" : "desktop");
-  if (config.devices !== "both" && config.devices !== device) {
-    throw new AppError(
-      "VALIDATION_ERROR",
-      `This tracker only checks ${config.devices}.`,
-    );
-  }
-  const [keywords, cells] = await Promise.all([
-    RankTrackingRepository.getKeywordsForConfig(input.configId),
-    RankTrackingRepository.getPositionMatrix(
-      input.configId,
-      device,
-      input.runLimit,
-    ),
-  ]);
-  return { config, device, keywords, cells };
 }
 
 async function requireRankCheckAccess(organizationId: string) {
