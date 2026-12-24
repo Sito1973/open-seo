@@ -95,13 +95,14 @@ export const getGoogleBusinessProfileListingTool = {
   name: "get_google_business_profile_listing",
   config: {
     title: "Get Google Business Profile listing",
-    description: `Read the full editable profile of one of your locations: name, primary and additional categories (IDs and names), description, regular, special and more hours, website, phone numbers, open status, attributes with their current values plus every attribute Google offers this location (IDs, types, allowed values), the 10 most recent posts, and the food menu when Google allows one. Also reports fields with edits pending Google's review, fields Google changed itself, and whether Google treats you as the verified manager (hasVoiceOfMerchant). Read it before recommending or previewing changes with the update_google_business_profile_* tools; their inputs take these same shapes. ${OWNER_VIEW}`,
+    description: `Read the full editable profile of one of your locations: name, primary and additional categories (IDs and names), description, regular, special and more hours, website, phone numbers, open status, attributes with their current values plus every attribute Google offers this location (IDs, types, allowed values), the 10 most recent posts, and the food menu when Google allows one. Also reports fields with edits pending Google's review, fields Google changed itself (status.googleUpdatedFields: the owner's value next to the one customers see), and whether Google treats you as the verified manager (hasVoiceOfMerchant). Read it before recommending or previewing changes with the update_google_business_profile_* tools; their inputs take these same shapes. ${OWNER_VIEW}`,
     inputSchema: listingInput,
     outputSchema: outputSchema({
       listing: looseObjectOutputSchema.optional(),
       status: looseObjectOutputSchema.optional(),
       attributes: z.array(looseObjectOutputSchema).optional(),
       recentPosts: z.array(looseObjectOutputSchema).nullable().optional(),
+      recentPostsNote: z.string().nullable().optional(),
       foodMenu: looseObjectOutputSchema.nullable().optional(),
     }),
     annotations: READ_ONLY,

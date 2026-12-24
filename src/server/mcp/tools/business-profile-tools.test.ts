@@ -1,5 +1,5 @@
 /* eslint-disable max-lines -- every Business Profile tool is covered in this one spec, sharing one stubbed Google */
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   createGoogleBusinessProfilePostTool,
   replyToGoogleBusinessProfileReviewTool,
@@ -115,7 +115,16 @@ beforeEach(() => {
   });
 });
 
-it("zero-fills the days Google omits and sums the totals", async () => {
+afterEach(() => vi.useRealTimers());
+
+const onDay = (day: number, value?: string) => ({
+  date: { year: 2026, month: 12, day },
+  value,
+});
+
+it("reads a value Google leaves out as zero on a finished day and as no data yet on the last ones", async () => {
+  vi.setSystemTime("2026-12-10T15:00:00Z");
+  // Google leaves out the value alone, or the whole day.
   google({
     ...locationsRoute(),
     "GET :fetchMultiDailyMetricsTimeSeries": () =>
@@ -126,20 +135,12 @@ it("zero-fills the days Google omits and sums the totals", async () => {
               {
                 dailyMetric: "CALL_CLICKS",
                 timeSeries: {
-                  datedValues: [
-                    { date: { year: 2026, month: 9, day: 1 }, value: "2" },
-                    // Google leaves `value` out on a zero day.
-                    { date: { year: 2026, month: 9, day: 2 } },
-                  ],
+                  datedValues: [onDay(5, "2"), onDay(6), onDay(7)],
                 },
               },
               {
                 dailyMetric: "WEBSITE_CLICKS",
-                timeSeries: {
-                  datedValues: [
-                    { date: { year: 2026, month: 9, day: 3 }, value: "5" },
-                  ],
-                },
+                timeSeries: { datedValues: [onDay(7, "5")] },
               },
             ],
           },
@@ -148,7 +149,7 @@ it("zero-fills the days Google omits and sums the totals", async () => {
   });
 
   const result = await getGoogleBusinessProfilePerformanceTool.handler(
-    { projectId, startDate: "2026-09-01", endDate: "2026-09-03" },
+    { projectId, startDate: "2026-12-05", endDate: "2026-12-08" },
     toolContext,
   );
 
@@ -157,10 +158,33 @@ it("zero-fills the days Google omits and sums the totals", async () => {
     location,
     totals: { callClicks: 2, websiteClicks: 5, directionRequests: 0 },
     daily: [
-      { date: "2026-09-01", callClicks: 2, websiteClicks: 0 },
-      { date: "2026-09-02", callClicks: 0, websiteClicks: 0 },
-      { date: "2026-09-03", callClicks: 0, websiteClicks: 5 },
+      { date: "2026-12-05", callClicks: 2, websiteClicks: 0 },
+      { date: "2026-12-06", callClicks: 0, websiteClicks: 0 },
+      { date: "2026-12-07", callClicks: null, websiteClicks: 5 },
+      { date: "2026-12-08", callClicks: null, websiteClicks: null },
     ],
+    incompleteDates: ["2026-12-07", "2026-12-08"],
+  });
+  expect(textContent(result)).toContain(
+    "No data yet for some values on 2026-12-07, 2026-12-08",
+  );
+});
+
+it("ends the default performance range on the last day Google has finished", async () => {
+  vi.setSystemTime("2026-12-10T15:00:00Z");
+  google({
+    ...locationsRoute(),
+    "GET :fetchMultiDailyMetricsTimeSeries": () => Response.json({}),
+  });
+
+  const result = await getGoogleBusinessProfilePerformanceTool.handler(
+    { projectId },
+    toolContext,
+  );
+
+  expect(result.structuredContent).toMatchObject({
+    range: { startDate: "2026-11-09", endDate: "2026-12-06" },
+    incompleteDates: [],
   });
 });
 
@@ -278,15 +302,22 @@ it("edits only the project's own listing when its website identifies one", async
   expect(requestedUrls()).toHaveLength(1);
 });
 
-it("reads flags Google leaves out as false and skips posts the listing cannot have", async () => {
+const listingRoutes = (raw: Record<string, unknown> = {}) => ({
+  ...locationsRoute(),
+  "GET /v1/locations/2?": () => Response.json({ name: location, ...raw }),
+  "GET /v1/locations/2/attributes": () => Response.json({}),
+  "GET /v1/attributes?": () => Response.json({}),
+});
+
+it("reads flags Google leaves out as false, and the posts whatever the flags say", async () => {
   // Google's JSON omits false booleans: this listing is unverified and can
-  // have neither posts nor a menu, so neither is requested.
+  // have no menu, so none is requested.
   google({
-    ...locationsRoute(),
-    "GET /v1/locations/2?": () =>
-      Response.json({ name: location, metadata: { placeId: "place-1" } }),
-    "GET /v1/locations/2/attributes": () => Response.json({}),
-    "GET /v1/attributes?": () => Response.json({}),
+    ...listingRoutes({ metadata: { placeId: "place-1" } }),
+    "GET /v4/accounts/1/locations/2/localPosts": () =>
+      Response.json({
+        localPosts: [{ name: "localPosts/1", summary: "Noche de tango" }],
+      }),
   });
 
   const result = await getGoogleBusinessProfileListingTool.handler(
@@ -296,10 +327,95 @@ it("reads flags Google leaves out as false and skips posts the listing cannot ha
 
   expect(result.structuredContent).toMatchObject({
     ok: true,
-    status: { hasVoiceOfMerchant: false, canOperateLocalPost: false },
-    recentPosts: null,
+    status: { hasVoiceOfMerchant: false },
+    recentPosts: [{ summary: "Noche de tango" }],
     foodMenu: null,
   });
+});
+
+it("returns the rest of the listing and says why when only the posts cannot be read", async () => {
+  google({
+    ...listingRoutes({ websiteUri: "https://elasador.co/" }),
+    "GET /v4/accounts/1/locations/2/localPosts": () =>
+      Response.json({}, { status: 403 }),
+  });
+
+  const result = await getGoogleBusinessProfileListingTool.handler(
+    { projectId },
+    toolContext,
+  );
+
+  expect(result.structuredContent).toMatchObject({
+    ok: true,
+    listing: { websiteUri: "https://elasador.co/" },
+    recentPosts: null,
+  });
+  expect(textContent(result)).toContain(
+    "Recent posts could not be read: Google denied access",
+  );
+});
+
+it("puts what Google shows next to the owner's value for each field Google changed", async () => {
+  const phoneNumbers = { primaryPhone: "300 000 0001" };
+  google({
+    ...listingRoutes({
+      phoneNumbers,
+      storefrontAddress: {
+        addressLines: ["Calle 1 # 2-3"],
+        locality: "Bogotá",
+      },
+      metadata: { hasGoogleUpdated: true },
+    }),
+    "GET /v1/locations/2:getGoogleUpdated": () =>
+      Response.json({
+        diffMask: "latlng,storefrontAddress,phoneNumbers.primaryPhone",
+        location: {
+          name: location,
+          phoneNumbers: { primaryPhone: "300 000 0002" },
+          storefrontAddress: {
+            addressLines: ["Cl. 1 #2-3", "Centro"],
+            locality: "Bogotá",
+          },
+          latlng: { latitude: 10.5, longitude: -70.5 },
+        },
+      }),
+    "GET /v4/accounts/1/locations/2/localPosts": () => Response.json({}),
+  });
+
+  const result = await getGoogleBusinessProfileListingTool.handler(
+    { projectId },
+    toolContext,
+  );
+
+  expect(result.structuredContent).toMatchObject({
+    status: {
+      googleUpdatedFields: [
+        {
+          field: "latlng",
+          owner: null,
+          google: { latitude: 10.5, longitude: -70.5 },
+        },
+        {
+          field: "storefrontAddress",
+          owner: "Calle 1 # 2-3, Bogotá",
+          google: "Cl. 1 #2-3, Centro, Bogotá",
+        },
+        {
+          field: "phoneNumbers.primaryPhone",
+          owner: phoneNumbers,
+          google: { primaryPhone: "300 000 0002" },
+        },
+      ],
+    },
+  });
+  // Google returns only the fields the read mask names.
+  const namesBoth = "readMask=(?=.*latlng)(?=.*storefrontAddress)";
+  expect(requestedUrls()).toEqual(
+    expect.arrayContaining([
+      expect.stringMatching(`/locations/2\\?${namesBoth}`),
+      expect.stringMatching(`:getGoogleUpdated\\?${namesBoth}`),
+    ]),
+  );
 });
 
 it("previews with Google's validateOnly and applies the same edit, returning the values to restore", async () => {
@@ -701,4 +817,18 @@ it("returns Google's validation reason so the agent can fix the input", async ()
   expect(textContent(result)).toContain(
     "STRING_TOO_LONG on profile.description (max 750)",
   );
+});
+
+it("marks every tool that changes the public listing as destructive, so clients ask first", () => {
+  const tools = [
+    updateGoogleBusinessProfileListingTool,
+    updateGoogleBusinessProfileAttributesTool,
+    updateGoogleBusinessProfileFoodMenuTool,
+    replyToGoogleBusinessProfileReviewTool,
+    createGoogleBusinessProfilePostTool,
+  ];
+
+  expect(
+    tools.filter((tool) => !tool.config.annotations.destructiveHint),
+  ).toEqual([]);
 });

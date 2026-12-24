@@ -143,11 +143,7 @@ export const createGoogleBusinessProfilePostTool = {
     description: `Preview or publish a post on one of your locations: STANDARD (news or update), EVENT (title and dates required) or OFFER (title and dates required; optional coupon, redeem link and terms). Optional button: BOOK, ORDER, SHOP, LEARN_MORE or SIGN_UP with an https url, or CALL, which dials the listing's phone and takes no url. One optional photo from a public https image URL. Keep phone numbers out of summary (Google rejects such posts) and use the button instead. The preview returns the exact post. Google has no validate-only mode for posts and can reject a post after publishing (state REJECTED). A published post cannot be withdrawn from here; the owner deletes it in Business Profile. ${APPROVAL_RULES}`,
     inputSchema: postInput,
     outputSchema: editOutputSchema,
-    annotations: {
-      ...EDIT_ANNOTATIONS,
-      destructiveHint: false,
-      idempotentHint: false,
-    },
+    annotations: { ...EDIT_ANNOTATIONS, idempotentHint: false },
   },
   handler: withMcpProjectAuth(
     async (args: z.infer<typeof postInput>, context) =>

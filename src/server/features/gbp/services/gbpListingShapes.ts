@@ -9,7 +9,7 @@ import {
   type specialHourPeriodSchema,
   type timePeriodSchema,
 } from "@/server/lib/gbpApiSchemas";
-import type { GbpLocation } from "@/server/lib/gbpClient";
+import { formatAddress, type GbpLocation } from "@/server/lib/gbpClient";
 import type { RawAttribute } from "@/server/lib/gbpListingApi";
 
 // The shapes the Business Profile edit tools read and write, and their
@@ -214,6 +214,19 @@ export function toListing(raw: ListingLocation) {
       return label ? [label] : [];
     }),
   };
+}
+
+/** The whole field a Google mask points into ("phoneNumbers.primaryPhone"), in
+ *  the shapes above, so the owner's version and Google's read side by side. */
+export function maskedField(raw: ListingLocation, mask: string) {
+  const [field = ""] = mask.split(".");
+  const fields: Record<string, unknown> = {
+    ...raw,
+    ...toListing(raw),
+    storefrontAddress:
+      raw.storefrontAddress && formatAddress(raw.storefrontAddress),
+  };
+  return fields[field] ?? null;
 }
 
 // --- Attributes ---

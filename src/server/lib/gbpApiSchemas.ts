@@ -229,6 +229,14 @@ export const listingLocationSchema = z.object({
     })
     .optional(),
   openInfo: z.object({ status: z.string().optional() }).optional(),
+  storefrontAddress: postalAddressSchema.optional(),
+  latlng: z
+    .object({
+      latitude: z.number().optional(),
+      longitude: z.number().optional(),
+    })
+    .optional(),
+  serviceArea: z.unknown().optional(),
   serviceItems: z
     .array(
       z.object({
@@ -251,13 +259,13 @@ export const listingLocationSchema = z.object({
       hasVoiceOfMerchant: z.boolean().optional(),
       hasPendingEdits: z.boolean().optional(),
       hasGoogleUpdated: z.boolean().optional(),
-      canOperateLocalPost: z.boolean().optional(),
       canHaveFoodMenus: z.boolean().optional(),
     })
     .optional(),
 });
 
 export const googleUpdatedSchema = z.object({
+  location: listingLocationSchema,
   diffMask: z.string().optional(),
   pendingMask: z.string().optional(),
 });

@@ -29,8 +29,8 @@ import {
 // only from GbpListingService and GbpContentService, which preview by
 // default.
 
-// The listing fields the edit tools read and compare. Address and name stay
-// out: they are not editable here.
+// Every field customers see, so the listing read can put Google's version next
+// to the owner's. The edit tools change only some of them.
 const LISTING_READ_MASK = [
   "name",
   "title",
@@ -42,6 +42,9 @@ const LISTING_READ_MASK = [
   "websiteUri",
   "phoneNumbers",
   "openInfo",
+  "storefrontAddress",
+  "latlng",
+  "serviceArea",
   "serviceItems",
   "metadata",
 ].join(",");
@@ -78,7 +81,8 @@ export function createGbpListingApi(request: GbpRequest) {
       return listingLocationSchema.parse(await get(url));
     },
 
-    /** Fields with edits awaiting Google's review, and fields Google changed. */
+    /** The listing as customers see it, the fields with edits awaiting Google's
+     *  review and the fields Google changed. */
     async getGoogleUpdated(location: string) {
       const url = new URL(
         `${BUSINESS_INFO_API_BASE}/${gbpLocationNameSchema.parse(location)}:getGoogleUpdated`,
@@ -86,6 +90,7 @@ export function createGbpListingApi(request: GbpRequest) {
       url.searchParams.set("readMask", LISTING_READ_MASK);
       const data = googleUpdatedSchema.parse(await get(url));
       return {
+        location: data.location,
         pendingFields: splitMask(data.pendingMask),
         googleUpdatedFields: splitMask(data.diffMask),
       };

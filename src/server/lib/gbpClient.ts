@@ -112,7 +112,7 @@ function toIsoDate(date: z.infer<typeof googleDateSchema>): string {
   return `${date.year}-${pad(date.month)}-${pad(date.day ?? 1)}`;
 }
 
-function formatAddress(
+export function formatAddress(
   address: z.infer<typeof postalAddressSchema>,
 ): string | null {
   const parts = [
@@ -212,7 +212,7 @@ export function createGbpClient(opts: {
       return { ...summary, reviews };
     },
 
-    /** Daily points per metric; days Google omits are left to the caller. */
+    /** Daily points per metric; values Google omits are left to the caller. */
     async fetchDailyMetrics(input: {
       location: string;
       metrics: readonly string[];
@@ -235,11 +235,15 @@ export function createGbpClient(opts: {
       const data = dailyMetricsResponseSchema.parse(await get(url));
       return (data.multiDailyMetricTimeSeries ?? []).flatMap((group) =>
         (group.dailyMetricTimeSeries ?? []).flatMap((series) =>
-          (series.timeSeries?.datedValues ?? []).map((point) => ({
-            metric: series.dailyMetric,
-            date: toIsoDate(point.date),
-            value: Number(point.value ?? 0),
-          })),
+          (series.timeSeries?.datedValues ?? []).flatMap((point) =>
+            point.value === undefined
+              ? []
+              : {
+                  metric: series.dailyMetric,
+                  date: toIsoDate(point.date),
+                  value: Number(point.value),
+                },
+          ),
         ),
       );
     },

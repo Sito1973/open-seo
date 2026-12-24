@@ -12,6 +12,7 @@ import {
   enumOptions,
   type Hours,
   type LocationInput,
+  maskedField,
   type MoreHours,
   normalizeAttributeValue,
   normalizeHours,
@@ -67,13 +68,20 @@ async function getListing(input: LocationInput) {
   const raw = await client.getLocation(name);
   // Google's JSON leaves out false flags, so a missing flag means false.
   const metadata = raw.metadata ?? {};
-  const [current, available, updated, recentPosts, menus] = await Promise.all([
+  const [current, available, updated, posts, menus] = await Promise.all([
     client.getAttributes(name),
     client.listAttributeMetadata(name),
     metadata.hasPendingEdits || metadata.hasGoogleUpdated
       ? client.getGoogleUpdated(name)
-      : { pendingFields: [], googleUpdatedFields: [] },
-    metadata.canOperateLocalPost ? client.listLocalPosts(v4) : null,
+      : { location: raw, pendingFields: [], googleUpdatedFields: [] },
+    // Posts come from another Google API: without them, the rest still helps.
+    client.listLocalPosts(v4).then(
+      (recentPosts) => ({ recentPosts, recentPostsNote: null }),
+      (error: unknown) => ({
+        recentPosts: null,
+        recentPostsNote: `Recent posts could not be read: ${error instanceof Error ? error.message : String(error)}`,
+      }),
+    ),
     metadata.canHaveFoodMenus ? client.getFoodMenus(v4) : null,
   ]);
   const currentByName = new Map(current.map((entry) => [entry.name, entry]));
@@ -88,8 +96,12 @@ async function getListing(input: LocationInput) {
     status: {
       hasVoiceOfMerchant: metadata.hasVoiceOfMerchant ?? false,
       hasPendingEdits: metadata.hasPendingEdits ?? false,
-      ...updated,
-      canOperateLocalPost: metadata.canOperateLocalPost ?? false,
+      pendingFields: updated.pendingFields,
+      googleUpdatedFields: updated.googleUpdatedFields.map((field) => ({
+        field,
+        owner: maskedField(raw, field),
+        google: maskedField(updated.location, field),
+      })),
       canHaveFoodMenus: metadata.canHaveFoodMenus ?? false,
       placeId: metadata.placeId ?? null,
       mapsUri: metadata.mapsUri ?? null,
@@ -120,7 +132,7 @@ async function getListing(input: LocationInput) {
           value: attributeValue(entry),
         })),
     ],
-    recentPosts,
+    ...posts,
     foodMenu: menus ? summarizeFoodMenus(menus) : null,
   };
 }

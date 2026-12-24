@@ -1,3 +1,4 @@
+import { isNonNullish, mapValues, sum } from "remeda";
 import type { GbpListingService } from "@/server/features/gbp/services/GbpListingService";
 import type { EditResult } from "@/server/features/gbp/services/gbpListingShapes";
 import type { GbpService } from "@/server/features/gbp/services/GbpService";
@@ -78,27 +79,32 @@ export function formatReviewsText(
   ].join("\n");
 }
 
+/** null while a part has no data yet: a partial sum would read as a drop. */
+function impressionsOf(row: Performance["totals"]) {
+  const parts = [
+    row.impressionsMobileSearch,
+    row.impressionsDesktopSearch,
+    row.impressionsMobileMaps,
+    row.impressionsDesktopMaps,
+  ];
+  return parts.every(isNonNullish) ? sum(parts) : null;
+}
+
 export function formatPerformanceText(result: Performance): string {
-  const { totals } = result;
-  const impressions =
-    totals.impressionsMobileSearch +
-    totals.impressionsDesktopSearch +
-    totals.impressionsMobileMaps +
-    totals.impressionsDesktopMaps;
+  const { incompleteDates } = result;
+  const totals = mapValues(result.totals, (value) => formatMcpCell(value));
   return [
     `${result.title} (${result.location}) · ${result.range.startDate}→${result.range.endDate}`,
-    `Impressions ${impressions} (Search mobile ${totals.impressionsMobileSearch} · Search desktop ${totals.impressionsDesktopSearch} · Maps mobile ${totals.impressionsMobileMaps} · Maps desktop ${totals.impressionsDesktopMaps})`,
+    `Impressions ${formatMcpCell(impressionsOf(result.totals))} (Search mobile ${totals.impressionsMobileSearch} · Search desktop ${totals.impressionsDesktopSearch} · Maps mobile ${totals.impressionsMobileMaps} · Maps desktop ${totals.impressionsDesktopMaps})`,
     `Directions ${totals.directionRequests} · Calls ${totals.callClicks} · Website ${totals.websiteClicks} · Messaging ${totals.messagingClicks} · Bookings ${totals.bookings} · Menu ${totals.foodMenuClicks}`,
+    ...(incompleteDates.length > 0
+      ? [
+          `No data yet for some values on ${incompleteDates.join(", ")}: Google has not published them. They show as —, are not zeros, and are left out of the totals.`,
+        ]
+      : []),
     formatMcpTable(result.daily, [
       { header: "date", value: (row) => row.date },
-      {
-        header: "impressions",
-        value: (row) =>
-          row.impressionsMobileSearch +
-          row.impressionsDesktopSearch +
-          row.impressionsMobileMaps +
-          row.impressionsDesktopMaps,
-      },
+      { header: "impressions", value: impressionsOf },
       { header: "directions", value: (row) => row.directionRequests },
       { header: "calls", value: (row) => row.callClicks },
       { header: "website", value: (row) => row.websiteClicks },
@@ -172,7 +178,17 @@ export function formatListingText(result: Listing): string {
         .join(" | ") || "none"
     }`,
     `Services: ${listing.serviceItems.join(", ") || "none"}`,
-    `Verified manager (hasVoiceOfMerchant): ${formatMcpCell(status.hasVoiceOfMerchant)} · edits pending Google review: ${status.pendingFields.join(", ") || "none"} · fields Google changed: ${status.googleUpdatedFields.join(", ") || "none"} · posts allowed: ${formatMcpCell(status.canOperateLocalPost)} · food menu allowed: ${formatMcpCell(status.canHaveFoodMenus)}`,
+    `Verified manager (hasVoiceOfMerchant): ${formatMcpCell(status.hasVoiceOfMerchant)} · edits pending Google review: ${status.pendingFields.join(", ") || "none"} · food menu allowed: ${formatMcpCell(status.canHaveFoodMenus)}`,
+    status.googleUpdatedFields.length > 0
+      ? `Fields Google changed (owner: what you saved, google: what customers see):\n${formatMcpTable(
+          status.googleUpdatedFields,
+          [
+            { header: "field", value: (row) => row.field },
+            { header: "owner", value: (row) => row.owner },
+            { header: "google", value: (row) => row.google },
+          ],
+        )}`
+      : "Fields Google changed: none",
     "",
     `Attributes set (${setAttributes.length}):`,
     formatMcpTable(setAttributes, [
@@ -184,9 +200,9 @@ export function formatListingText(result: Listing): string {
       .map((attribute) => `${attribute.name} · ${attribute.valueType ?? "?"}`)
       .join(", ")}`,
   ];
+  lines.push("");
   if (result.recentPosts) {
     lines.push(
-      "",
       `Recent posts (${result.recentPosts.length}):`,
       formatMcpTable(result.recentPosts, [
         { header: "created", value: (row) => row.createTime?.slice(0, 10) },
@@ -195,6 +211,8 @@ export function formatListingText(result: Listing): string {
         { header: "summary", value: (row) => row.summary },
       ]),
     );
+  } else {
+    lines.push(result.recentPostsNote);
   }
   if (result.foodMenu) {
     const { items, currencyCode } = result.foodMenu;

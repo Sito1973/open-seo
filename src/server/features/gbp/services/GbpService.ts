@@ -1,4 +1,4 @@
-import { keys, mapValues, sumBy } from "remeda";
+import { isNonNullish, mapValues, sum, times } from "remeda";
 import {
   inclusiveGa4Days,
   shiftGa4Date,
@@ -26,8 +26,9 @@ import { safeHostname } from "@/shared/safe-url";
 // so every entry point refuses hosted mode before doing anything else.
 
 const PERFORMANCE_DEFAULT_DAYS = 28;
-// Business Profile performance data settles a few days after the fact.
-const PERFORMANCE_LAG_DAYS = 3;
+// Google publishes a day's numbers over the days after it, some metrics before
+// others; the last finished day is this many days back.
+const PERFORMANCE_LAG_DAYS = 4;
 const PERFORMANCE_MAX_DAYS = 92;
 const REVIEWS_MAX = 200;
 
@@ -44,8 +45,6 @@ const GBP_DAILY_METRICS = {
   bookings: "BUSINESS_BOOKINGS",
   foodMenuClicks: "BUSINESS_FOOD_MENU_CLICKS",
 } as const;
-
-type GbpMetricKey = keyof typeof GBP_DAILY_METRICS;
 
 export async function requireSelfHosted() {
   if (await isHostedServerAuthMode()) {
@@ -351,32 +350,37 @@ async function getPerformance(input: {
     startDate: range.startDate,
     endDate: range.endDate,
   });
-  const keyByMetric = new Map<string, GbpMetricKey>(
-    keys(GBP_DAILY_METRICS).map((key) => [GBP_DAILY_METRICS[key], key]),
+  const published = new Map(
+    points.map((point) => [`${point.metric} ${point.date}`, point.value]),
   );
-  // Google drops zero days from the series; every day in range gets a row.
-  const byDate = new Map<string, Record<GbpMetricKey, number>>();
-  for (let day = 0; day < range.days; day += 1) {
-    byDate.set(
-      shiftGa4Date(range.startDate, day),
-      mapValues(GBP_DAILY_METRICS, () => 0),
-    );
-  }
-  for (const point of points) {
-    const key = keyByMetric.get(point.metric);
-    const row = byDate.get(point.date);
-    if (key && row) row[key] = point.value;
-  }
-  const daily = [...byDate].map(([date, values]) => ({ date, ...values }));
-  const totals = mapValues(GBP_DAILY_METRICS, (_, key) =>
-    sumBy(daily, (row) => row[key]),
-  );
+  // Every day in range gets a row. Google leaves out zeros and numbers it has
+  // not published yet alike, so a missing value is a zero only on a finished
+  // day; on the later ones it is null.
+  const lastFinishedDay = shiftGa4Date(utcToday(), -PERFORMANCE_LAG_DAYS);
+  const daily = times(range.days, (day) => {
+    const date = shiftGa4Date(range.startDate, day);
+    const missing = date > lastFinishedDay ? null : 0;
+    return {
+      date,
+      ...mapValues(
+        GBP_DAILY_METRICS,
+        (metric) => published.get(`${metric} ${date}`) ?? missing,
+      ),
+    };
+  });
+  const totals = mapValues(GBP_DAILY_METRICS, (_, key) => {
+    const values = daily.map((row) => row[key]).filter(isNonNullish);
+    return values.length > 0 ? sum(values) : null;
+  });
   return {
     location: location.location,
     title: location.title,
     range: { startDate: range.startDate, endDate: range.endDate },
     totals,
     daily,
+    incompleteDates: daily
+      .filter((row) => Object.values(row).includes(null))
+      .map((row) => row.date),
   };
 }
 
