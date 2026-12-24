@@ -40,8 +40,8 @@ const accountSchema = z.object({
 });
 
 /**
- * SerpApi collects Google AI Mode answers on self-hosted installs only: null
- * on hosted, next to DATAFORSEO_API_KEY, or without SERPAPI_API_KEY.
+ * SerpApi serves self-hosted installs only: null on hosted, next to
+ * DATAFORSEO_API_KEY, or without SERPAPI_API_KEY.
  */
 export function getSerpApiKey(): Promise<string | null> {
   return getGoogleFallbackKey("SERPAPI_API_KEY");
@@ -110,38 +110,27 @@ export async function fetchSerpApiAccount(apiKey: string) {
 }
 
 /**
- * The Google AI Mode answer for one prompt, asked from the market's country
- * in its language, as SerpApi's raw JSON. One search is reserved from the
- * monthly budget before it is sent; failed searches stay counted, the safe
+ * One SerpApi search, as SerpApi's raw JSON. It is reserved from the monthly
+ * budget before it is sent, and refused with `usedUp` when it would take the
+ * month's total past `limit`; failed searches stay counted, the safe
  * direction. SerpApi serves a repeat of the same search within an hour from
  * its cache without using a search; it is still counted here.
  */
-export async function fetchSerpApiAiMode(
+async function searchSerpApi(
   apiKey: string,
-  input: { prompt: string; locationCode: number; languageCode: string },
+  query: Record<string, string>,
+  budget: { limit: number; usedUp: string },
 ): Promise<unknown> {
-  const month = budgetMonth();
   const used = await GooglePlacesUsageRepository.reserveCalls({
-    month,
+    month: budgetMonth(),
     sku: "serpapi",
     count: 1,
-    limit: SERPAPI_MONTHLY_BUDGET,
+    limit: budget.limit,
   });
   if (used == null)
-    throw new AppError(
-      "MONTHLY_BUDGET_EXHAUSTED",
-      `This server's monthly SerpApi budget (${SERPAPI_MONTHLY_BUDGET} searches in ${month}, UTC) is used up, so no search was sent. It resets on the 1st.`,
-    );
+    throw new AppError("MONTHLY_BUDGET_EXHAUSTED", budget.usedUp);
 
-  const params = new URLSearchParams({
-    engine: "google_ai_mode",
-    q: input.prompt,
-    // A country-level location; Google's country names match the market list.
-    location: aiCountryLabel(input.locationCode),
-    gl: getIsoCountryCode(input.locationCode),
-    hl: input.languageCode,
-    api_key: apiKey,
-  });
+  const params = new URLSearchParams({ ...query, api_key: apiKey });
   let response: Response;
   try {
     response = await fetch(`${SEARCH_URL}?${params}`, {
@@ -174,8 +163,8 @@ export async function fetchSerpApiAiMode(
   }
   const body: unknown = await response.json().catch(() => null);
   const search = searchSchema.safeParse(body);
-  // A finished search with an error field and no answer means Google showed
-  // no AI Mode answer; the parser reads it as a no-answer result.
+  // A finished search with an error field and no answer means Google had
+  // nothing to show; each engine's parser reads it as an empty result.
   if (!search.success || search.data.search_metadata.status !== "Success") {
     const detail = search.success
       ? (search.data.error ?? search.data.search_metadata.status).replaceAll(
@@ -187,4 +176,29 @@ export async function fetchSerpApiAiMode(
     throw new AppError("UPSTREAM_UNAVAILABLE", `SerpApi: ${detail}`);
   }
   return body;
+}
+
+/**
+ * The Google AI Mode answer for one prompt, asked from the market's country
+ * in its language, as SerpApi's raw JSON.
+ */
+export function fetchSerpApiAiMode(
+  apiKey: string,
+  input: { prompt: string; locationCode: number; languageCode: string },
+): Promise<unknown> {
+  return searchSerpApi(
+    apiKey,
+    {
+      engine: "google_ai_mode",
+      q: input.prompt,
+      // A country-level location; Google's country names match the market list.
+      location: aiCountryLabel(input.locationCode),
+      gl: getIsoCountryCode(input.locationCode),
+      hl: input.languageCode,
+    },
+    {
+      limit: SERPAPI_MONTHLY_BUDGET,
+      usedUp: `This server's monthly SerpApi budget (${SERPAPI_MONTHLY_BUDGET} searches in ${budgetMonth()}, UTC) is used up, so no search was sent. It resets on the 1st.`,
+    },
+  );
 }
