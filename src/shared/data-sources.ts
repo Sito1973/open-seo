@@ -96,6 +96,26 @@ const SECTIONS = [
           },
   },
   {
+    // Like social_and_ads below, a section DataForSEO never served.
+    id: "search_trends",
+    label: "Search trends",
+    path: null,
+    tools: ["get_search_trends"],
+    status: (p: DataSourceProviders): SectionStatus =>
+      p.serpApi
+        ? {
+            state: "ready",
+            source: "Google Trends through SerpApi",
+            detail:
+              "Whether people search a term more or less than before in a country or region, as relative values from 0 to 100, never numbers of searches. Each question is one SerpApi search, two with related searches, from the budget Google AI Mode checks share.",
+          }
+        : {
+            state: "needs_setup",
+            source: "Google Trends through SerpApi",
+            detail: "Set SERPAPI_API_KEY.",
+          },
+  },
+  {
     id: "rank_tracking",
     label: "Rank tracking",
     path: "/p/$projectId/rank-tracking",

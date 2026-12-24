@@ -6,7 +6,8 @@ import { aiCountryLabel } from "@/shared/ai-visibility";
 import { getIsoCountryCode } from "@/shared/keyword-locations";
 
 // SerpApi's Google AI Mode API: the AI Mode answer for one search, on
-// self-hosted installs without DataForSEO. Both URLs are fixed provider hosts,
+// self-hosted installs without DataForSEO. Google Trends (serpApiTrends.ts)
+// shares its key, budget and transport. Both URLs are fixed provider hosts,
 // so no SSRF screening applies. SerpApi takes the key only as a query
 // parameter, so these URLs are never logged.
 // https://serpapi.com/google-ai-mode-api
@@ -19,7 +20,7 @@ const REQUEST_TIMEOUT_MS = 90_000;
 /**
  * Hard-coded below the free plan's 250 searches a month so this server never
  * needs a paid plan. There is deliberately no setting to raise it. Every
- * tracker on this server shares it.
+ * tracker on this server shares it, and so do search trends.
  */
 export const SERPAPI_MONTHLY_BUDGET = 240;
 /**
@@ -116,7 +117,7 @@ export async function fetchSerpApiAccount(apiKey: string) {
  * direction. SerpApi serves a repeat of the same search within an hour from
  * its cache without using a search; it is still counted here.
  */
-async function searchSerpApi(
+export async function searchSerpApi(
   apiKey: string,
   query: Record<string, string>,
   budget: { limit: number; usedUp: string },

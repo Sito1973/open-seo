@@ -82,8 +82,9 @@ export async function usesGoogleFallbacks(): Promise<boolean> {
 /**
  * A key for a provider of Google data that stands in for DataForSEO: a free
  * Google API, the Google Ads Keyword Planner, Bright Data's live Google SERP,
- * SerpApi's Google AI Mode, or Open PageRank's domain authority for keyword
- * difficulty estimates. Null unless usesGoogleFallbacks().
+ * SerpApi's Google AI Mode and Google Trends, or Open PageRank's domain
+ * authority for keyword difficulty estimates. Null unless
+ * usesGoogleFallbacks().
  */
 export async function getGoogleFallbackKey(
   name:

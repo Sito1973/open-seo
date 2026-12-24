@@ -23,6 +23,7 @@ import {
   getSerpApiKey,
   serpApiSearchesUsed,
 } from "@/server/lib/serpApiAiMode";
+import { SERPAPI_TRENDS_CEILING } from "@/server/lib/serpApiTrends";
 import { getTregBudget, getTregKey } from "@/server/lib/treg";
 import {
   resolveDataSections,
@@ -124,11 +125,11 @@ async function getBudgets(
   }
   if (providers.serpApi) {
     budgets.push({
-      label: "SerpApi searches (Google AI Mode)",
+      label: "SerpApi searches",
       used: await serpApiSearchesUsed(),
       limit: SERPAPI_MONTHLY_BUDGET,
       resets: UTC_RESET,
-      note: "SerpApi's own plan month starts on your signup date.",
+      note: `Shared by Google AI Mode checks and search trends; search trends stop once the total reaches ${SERPAPI_TRENDS_CEILING}, so the rest stay for the checks. SerpApi's own plan month starts on your signup date.`,
     });
   }
   if (providers.places) {

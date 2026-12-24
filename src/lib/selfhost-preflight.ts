@@ -187,7 +187,7 @@ function standInProviders(env: EnvRecord): string[] {
     );
   }
   if (get(env, "SERPAPI_API_KEY")) {
-    replacements.push("Google AI Mode answers in AI visibility (SerpApi)");
+    replacements.push("Google AI Mode answers and search trends (SerpApi)");
   }
   if (get(env, "BRIGHTDATA_API_KEY") && get(env, "BRIGHTDATA_SERP_ZONE")) {
     replacements.push(

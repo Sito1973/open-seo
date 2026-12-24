@@ -247,7 +247,7 @@ const BUDGET_WORDS = {
     one: "SerpApi search",
     many: "SerpApi searches",
     engine: "Google AI Mode",
-    sharedWith: "",
+    sharedWith: ", also used by search trends",
   },
   brightdata: {
     one: "Bright Data request",

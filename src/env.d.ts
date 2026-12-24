@@ -94,8 +94,9 @@ declare namespace Cloudflare {
     GOOGLE_ADS_CLIENT_SECRET?: string;
     GOOGLE_ADS_CUSTOMER_ID?: string;
     GOOGLE_ADS_LOGIN_CUSTOMER_ID?: string;
-    // SerpApi key for Google AI Mode answers in AI visibility tracking. Used
-    // only on self-hosted installs without DATAFORSEO_API_KEY.
+    // SerpApi key for Google AI Mode answers in AI visibility tracking and for
+    // search trends (Google Trends). Used only on self-hosted installs without
+    // DATAFORSEO_API_KEY.
     SERPAPI_API_KEY?: string;
     // APIv3 key of a free Ahrefs account for the Backlinks tables' Domain
     // Rating column (Ahrefs' free endpoint). Unset: the column stays empty.

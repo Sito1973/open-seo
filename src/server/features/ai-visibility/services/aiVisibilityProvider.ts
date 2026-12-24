@@ -116,7 +116,10 @@ const STAND_IN_BUDGETS: Record<
   AiStandInEngine,
   { unit: string; sharedWith: string }
 > = {
-  google_ai_mode: { unit: "SerpApi searches", sharedWith: "" },
+  google_ai_mode: {
+    unit: "SerpApi searches",
+    sharedWith: ", which search trends also use",
+  },
   google_ai_overview: {
     unit: "Bright Data requests",
     sharedWith: ", which rank tracking and SERP tools also use",

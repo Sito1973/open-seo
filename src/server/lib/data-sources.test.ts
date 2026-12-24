@@ -82,7 +82,7 @@ it("says what serves each section and reads this month's budgets", async () => {
     ]),
   );
   expect(status?.budgets.map((budget) => budget.label)).not.toContain(
-    "SerpApi searches (Google AI Mode)",
+    "SerpApi searches",
   );
 });
 

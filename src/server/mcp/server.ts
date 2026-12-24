@@ -59,6 +59,7 @@ import {
 } from "@/server/mcp/tools/tiktok-facebook-tools";
 import { getMetaAdLibraryAdsTool } from "@/server/mcp/tools/meta-ads-tools";
 import { estimateKeywordDifficultyTool } from "@/server/mcp/tools/estimate-keyword-difficulty";
+import { getSearchTrendsTool } from "@/server/mcp/tools/get-search-trends";
 import {
   createGoogleBusinessProfilePostTool,
   replyToGoogleBusinessProfileReviewTool,
@@ -219,7 +220,8 @@ export function createOpenSeoMcpServer(
   // provider a call uses instead of credits, or that its section has no
   // source here, and the server's data sources replace the credit
   // instructions. Only Google Business Q&A, which Google retired, is left out;
-  // only the difficulty estimate, which needs no DataForSEO, is added.
+  // only the difficulty estimate and search trends, which need no DataForSEO,
+  // are added.
   options: { selfHosted: boolean; standIns?: DataSourceProviders } = {
     selfHosted: false,
   },
@@ -366,9 +368,13 @@ export function createOpenSeoMcpServer(
     register(getFacebookPostsTool);
     register(getMetaAdLibraryAdsTool);
   }
-  // Difficulty estimates stand in for DataForSEO's difficulty, so installs
+  // Difficulty estimates stand in for DataForSEO's difficulty, and search
+  // trends run on SERPAPI_API_KEY, which is not used next to it, so installs
   // that use DataForSEO for every feature never list them.
-  if (options.standIns) register(estimateKeywordDifficultyTool);
+  if (options.standIns) {
+    register(estimateKeywordDifficultyTool);
+    register(getSearchTrendsTool);
+  }
 
   return server;
 }
