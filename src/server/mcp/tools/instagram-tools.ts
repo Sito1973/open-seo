@@ -50,7 +50,7 @@ const usernameSchema = z
   .min(1)
   .max(200)
   .describe(
-    "The account's Instagram handle, with or without @, or its profile URL: bandidos_restaurante. Not a business name: search_instagram_accounts finds the handle.",
+    "The account's Instagram handle, with or without @, or its profile URL: elasador.co. Not a business name: search_instagram_accounts finds the handle.",
   );
 
 const profileInputSchema = {
@@ -289,7 +289,7 @@ const searchInputSchema = {
     .min(2)
     .max(100)
     .describe(
-      "The business name as people write it, plus its city when the name is common: Big Burguer Pereira.",
+      "The business name as people write it, plus its city when the name is common: El Asador Bogotá.",
     ),
 } as const;
 
@@ -297,7 +297,7 @@ export const searchInstagramAccountsTool = {
   name: "search_instagram_accounts",
   config: {
     title: "Search Instagram accounts",
-    description: `Finds Instagram accounts by a business name or keywords through treg, to get a competitor's handle before get_instagram_profile and get_instagram_posts: "Big Burguer Pereira" finds @bigburguer.co. Returns each handle with its name and, when the provider gives them, followers, number of posts and bio. Check the name and the bio before trusting a match: businesses share names across cities, and a row without followers was found on a directory page, so confirm it with get_instagram_profile. ${UNTRUSTED_TEXT_NOTE} About $0.002 a call, billed even when nothing matches. ${TREG_COST_NOTE}`,
+    description: `Finds Instagram accounts by a business name or keywords through treg, to get a competitor's handle before get_instagram_profile and get_instagram_posts: "El Asador Bogotá" finds @elasador.co. Returns each handle with its name and, when the provider gives them, followers, number of posts and bio. Check the name and the bio before trusting a match: businesses share names across cities, and a row without followers was found on a directory page, so confirm it with get_instagram_profile. ${UNTRUSTED_TEXT_NOTE} About $0.002 a call, billed even when nothing matches. ${TREG_COST_NOTE}`,
     inputSchema: searchInputSchema,
     outputSchema: z.looseObject({
       ...tregOutputFields,

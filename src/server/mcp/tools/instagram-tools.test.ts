@@ -44,7 +44,7 @@ vi.mock(
 const toolContext = makeToolContext();
 const profileArgs = {
   projectId: "project_1",
-  username: "bandidos_restaurante",
+  username: "elasador.co",
 };
 const PROFILE_URL = "https://treg.to/call/treg.instagram.user.profile";
 const POSTS_URL = "https://treg.to/call/crawl4ai.instagram.user.posts";
@@ -65,8 +65,8 @@ it("sends the cost ceiling, reserves it from the monthly budget and corrects it 
       tregResponse(
         {
           output: {
-            username: "bandidos_restaurante",
-            full_name: "Bandidos Restaurante",
+            username: "elasador.co",
+            full_name: "El Asador",
             followers: 11134,
           },
         },
@@ -77,7 +77,7 @@ it("sends the cost ceiling, reserves it from the monthly budget and corrects it 
   const result = await getInstagramProfileTool.handler(
     {
       projectId: "project_1",
-      username: "https://www.instagram.com/Bandidos_Restaurante/",
+      username: "https://www.instagram.com/ElAsador.co/",
     },
     toolContext,
   );
@@ -95,7 +95,7 @@ it("sends the cost ceiling, reserves it from the monthly budget and corrects it 
       token: "treg-key",
       maxCost: "0.01",
       waterfall: null,
-      body: { username: "bandidos_restaurante" },
+      body: { username: "elasador.co" },
     }),
   ]);
   expect(mocks.adjustCalls).toHaveBeenCalledWith(
@@ -104,8 +104,8 @@ it("sends the cost ceiling, reserves it from the monthly budget and corrects it 
   expect(result.structuredContent).toMatchObject({
     found: true,
     profile: {
-      username: "bandidos_restaurante",
-      url: "https://www.instagram.com/bandidos_restaurante/",
+      username: "elasador.co",
+      url: "https://www.instagram.com/elasador.co/",
       followers: 11134,
       following: null,
     },
@@ -172,7 +172,7 @@ it.each([
 it("refuses a business name as a handle before anything is reserved", async () => {
   await expect(
     getInstagramProfileTool.handler(
-      { projectId: "project_1", username: "Big Burguer Pereira" },
+      { projectId: "project_1", username: "El Asador Bogotá" },
       toolContext,
     ),
   ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
@@ -230,7 +230,7 @@ it("attaches only the images Meta's CDN serves, and returns no expiring link", a
               kind: "reel",
               likes: 100,
               taken_at: daysAgo(2),
-              owner: "bandidos_restaurante",
+              owner: "elasador.co",
               image: postImage("ok.jpg"),
               video_url: postImage("reel.mp4"),
             },
@@ -239,7 +239,7 @@ it("attaches only the images Meta's CDN serves, and returns no expiring link", a
               kind: "photo",
               likes: 20,
               taken_at: daysAgo(40),
-              owner: "yoamopereira",
+              owner: "guia_local",
               image: "https://evil.example/photo.jpg",
             },
             { kind: "photo", likes: null, image: postImage("moved.jpg") },
@@ -319,8 +319,8 @@ it("pays one provider only for an account search and drops rows without a handle
           output: {
             users: [
               {
-                username: "bigburguer.co",
-                full_name: "Big Burguer | Hamburguesas",
+                username: "elasador.co",
+                full_name: "El Asador | Parrilla",
                 follower_count: 16649,
               },
               { full_name: "No handle" },
@@ -332,7 +332,7 @@ it("pays one provider only for an account search and drops rows without a handle
   });
 
   const result = await searchInstagramAccountsTool.handler(
-    { projectId: "project_1", query: "Big Burguer Pereira" },
+    { projectId: "project_1", query: "El Asador Bogotá" },
     toolContext,
   );
 
@@ -341,18 +341,18 @@ it("pays one provider only for an account search and drops rows without a handle
       url: SEARCH_URL,
       maxCost: "0.01",
       waterfall: "0",
-      body: { q: "Big Burguer Pereira" },
+      body: { q: "El Asador Bogotá" },
     }),
   ]);
   expect(result.structuredContent.accounts).toEqual([
     expect.objectContaining({
-      username: "bigburguer.co",
-      url: "https://www.instagram.com/bigburguer.co/",
+      username: "elasador.co",
+      url: "https://www.instagram.com/elasador.co/",
       followers: 16649,
     }),
   ]);
   // A pipe in a name must not read as a column break.
   expect(textContent(result)).toContain(
-    "@bigburguer.co | Big Burguer ¦ Hamburguesas | 16649 |",
+    "@elasador.co | El Asador ¦ Parrilla | 16649 |",
   );
 });
