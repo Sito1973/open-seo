@@ -1,3 +1,5 @@
+import { NAME_NOT_SUPPORTED } from "@/server/mcp/tools/local-seo-shared";
+
 type Replacement = readonly [original: string | RegExp, here: string];
 
 const BRIGHT_DATA = "Bright Data requests from this server's monthly budget";
@@ -11,6 +13,15 @@ const WEBSITE_RESEARCH =
 const GOOGLE_ADS_EVERYWHERE: Replacement = [
   "No effect for countries served from Google Ads data.",
   "No effect on this server, where Google Ads serves every country.",
+];
+
+// Without DataForSEO a place ID is the only way to another business's listing.
+const BUSINESS_IDENTIFIERS: readonly Replacement[] = [
+  [/^Business name as it appears on Google\..*$/, NAME_NOT_SUPPORTED],
+  [
+    /^Google-defined business CID.*$/,
+    "Google-defined business CID. On this server it finds only the project's own Business Profile locations: for any other business pass placeId.",
+  ],
 ];
 
 /**
@@ -163,6 +174,9 @@ export const STAND_IN_TEXTS: Record<string, readonly Replacement[]> = {
     ],
   ],
   // The rest is about where the data comes from.
+  get_business_profile: BUSINESS_IDENTIFIERS,
+  get_business_reviews: BUSINESS_IDENTIFIERS,
+  get_business_updates: BUSINESS_IDENTIFIERS,
   get_domain_overview: [
     [
       "estimated organic traffic, organic keyword count, backlinks, and referring domains",

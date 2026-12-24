@@ -3,6 +3,7 @@ import {
   MAX_LIVE_KEYWORDS,
   SAVED_PAGE_MAX_AGE_DAYS,
 } from "@/server/features/serp/services/serpCompetitors";
+import { MAX_GOOGLE_REVIEWS } from "@/server/lib/tregGoogle";
 import { STAND_IN_TEXTS } from "@/server/mcp/stand-in-texts";
 import {
   dataSectionForTool,
@@ -19,6 +20,16 @@ const BRIGHT_DATA_BUDGET =
   "this server's monthly Bright Data budget, shared with rank tracking";
 
 const PLACES_BUDGET = "this server's monthly Google Places budget";
+
+const TREG =
+  "treg, which bills the server's owner a fraction of a US cent per call under this server's monthly treg budget";
+
+function othersReviews(standIns: DataSourceProviders): string {
+  if (!standIns.places) return "needs GOOGLE_PLACES_API_KEY on this server";
+  return standIns.treg
+    ? `gets its rating and number of reviews from Google Places, from ${PLACES_BUDGET}, and up to ${MAX_GOOGLE_REVIEWS} reviews with the owner's replies, newest first or by relevance, through ${TREG}`
+    : `gets Google's 5 most relevant reviews, without the owner's replies, from Google Places, from ${PLACES_BUDGET}: TREG_API_KEY adds its newest reviews and the owner's replies`;
+}
 
 const NO_PLACES =
   "This server has no source for it: set GOOGLE_PLACES_API_KEY. Calls fail with PROVIDER_NOT_CONFIGURED.";
@@ -55,11 +66,11 @@ const COST_NOTES: Record<string, (standIns: DataSourceProviders) => string> = {
       ? "No credits here: it runs on Google Places, as the last sentences describe."
       : NO_PLACES,
   get_business_profile: (s) =>
-    `No credits here: the project's own listings come from Google Business Profile when it is connected to the project, and any other business from Google Places${s.places ? `, from ${PLACES_BUDGET}` : ", which needs GOOGLE_PLACES_API_KEY on this server"}.`,
+    `No credits here: the project's own listings come from Google Business Profile when it is connected to the project, and any other business from Google Places${s.places ? `, from ${PLACES_BUDGET}` : ", which needs GOOGLE_PLACES_API_KEY on this server"}. Google Places has no rating breakdown, claimed status or photo count.`,
   get_business_reviews: (s) =>
-    `No credits here: the project's own listings' reviews come from Google Business Profile when it is connected to the project; any other business gets Google's 5 most relevant reviews from Google Places${s.places ? `, from ${PLACES_BUDGET}` : ", which needs GOOGLE_PLACES_API_KEY on this server"}.`,
-  get_business_updates: () =>
-    "No credits here: posts come from Google Business Profile, for the project's own listings only; Google has no API for other businesses' posts.",
+    `No credits here: the project's own listings' reviews come from Google Business Profile when it is connected to the project; any other business ${othersReviews(s)}.`,
+  get_business_updates: (s) =>
+    `No credits here: the project's own posts come from Google Business Profile when it is connected to the project${s.treg ? `, and any other business's from its public Google Maps listing through ${TREG}` : "; Google has no API for another business's posts, so they need TREG_API_KEY on this server"}. Google gives no views or clicks per post.`,
   get_domain_overview: () => SEARCH_CONSOLE,
   get_domain_keyword_suggestions: () => SEARCH_CONSOLE,
   get_ranked_keywords: () => SEARCH_CONSOLE,
@@ -166,7 +177,7 @@ export function standInInstructions(standIns: DataSourceProviders): string {
       ? "Backlinks tools use DataForSEO, which bills the server's owner for each request, under a monthly request cap."
       : "",
     standIns.treg
-      ? "The Instagram, TikTok, Facebook and Meta ad tools use treg, which bills the server's owner a fraction of a cent for each call, under a monthly cap in US dollars."
+      ? "The Instagram, TikTok, Facebook and Meta ad tools, and the Google posts and newest reviews of other businesses, use treg, which bills the server's owner a fraction of a cent for each call, under a monthly cap in US dollars."
       : "",
     "Ask the user before a batch that would use a large share of a monthly budget. OpenSEO cannot purchase credits or charge cards.",
   ]

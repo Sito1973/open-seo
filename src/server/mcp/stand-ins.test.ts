@@ -82,6 +82,13 @@ it("replaces every credit claim on a server with stand-ins", async () => {
     expect(description("get_instagram_profile")).toMatch(
       /^Competitors' Instagram, TikTok, Facebook and Meta ads has no source on this server, so calls fail with PROVIDER_NOT_CONFIGURED: Set TREG_API_KEY/,
     );
+    // A business name always fails without DataForSEO.
+    expect(
+      tools.find((tool) => tool.name === "get_business_updates"),
+    ).toHaveProperty(
+      "inputSchema.properties.businessName.description",
+      expect.stringContaining("pass placeId instead"),
+    );
     expect(client.getInstructions()).toContain("bills no credits");
   } finally {
     await client.close();

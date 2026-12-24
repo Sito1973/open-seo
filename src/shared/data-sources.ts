@@ -217,7 +217,7 @@ const SECTIONS = [
             source: p.googleOAuth
               ? "Google Places and Google Business Profile"
               : "Google Places",
-            detail: `Maps results, the rank grid and competitors' listings with up to 5 reviews, under Google's free monthly allowance.${p.googleOAuth ? " Your own listings come from Business Profile once it is connected in a project." : ""} Google retired Business Profile Q&A.`,
+            detail: `Maps results, the rank grid and competitors' listings, under Google's free monthly allowance. ${p.treg ? "Competitors' posts and newest reviews come through treg, under its monthly budget" : "Competitors' listings have up to 5 reviews and no posts: TREG_API_KEY adds their posts and newest reviews"}.${p.googleOAuth ? " Your own listings come from Business Profile once it is connected in a project." : ""} Google retired Business Profile Q&A.`,
           }
         : p.googleOAuth
           ? {
