@@ -29,6 +29,7 @@ import { objectSchema } from "@/server/mcp/output-schemas";
 import { instrumentMcpToolHandler } from "@/server/mcp/instrumentation";
 import {
   describeForStandIns,
+  describeInputForStandIns,
   standInInstructions,
 } from "@/server/mcp/stand-ins";
 import type { DataSourceProviders } from "@/shared/data-sources";
@@ -204,7 +205,11 @@ function registerOpenSeoTool<Input extends ToolSchema>(
         tool.config.description,
         standIns,
       ),
-      inputSchema: objectSchema(tool.config.inputSchema),
+      inputSchema: describeInputForStandIns(
+        tool.name,
+        objectSchema(tool.config.inputSchema),
+        standIns,
+      ),
       outputSchema,
     },
     (args, context) => {

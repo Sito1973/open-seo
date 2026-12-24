@@ -1,7 +1,9 @@
+import type { StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 import {
   MAX_LIVE_KEYWORDS,
   SAVED_PAGE_MAX_AGE_DAYS,
 } from "@/server/features/serp/services/serpCompetitors";
+import { STAND_IN_TEXTS } from "@/server/mcp/stand-in-texts";
 import {
   dataSectionForTool,
   hasDataSource,
@@ -69,6 +71,13 @@ const COST_NOTES: Record<string, (standIns: DataSourceProviders) => string> = {
 // so "~2.5" and "(~95 at 500)" stay inside it.
 const CREDIT_SENTENCE = /Charges credits.*?\.(?=\s|$)/;
 
+function replaceFalseTexts(name: string, text: string): string {
+  return (STAND_IN_TEXTS[name] ?? []).reduce(
+    (result, [original, here]) => result.replace(original, here),
+    text,
+  );
+}
+
 function noSourceNote(section: DataSection): string {
   return `${section.label} has no source on this server, so calls fail with PROVIDER_NOT_CONFIGURED: ${section.detail}`;
 }
@@ -84,17 +93,50 @@ export function describeForStandIns(
   standIns: DataSourceProviders | undefined,
 ): string | undefined {
   if (!standIns || !description) return description;
+  const text = replaceFalseTexts(name, description);
   const section = dataSectionForTool(name, standIns);
   if (section && !hasDataSource(section.state)) {
     const note = noSourceNote(section);
-    return CREDIT_SENTENCE.test(description)
-      ? description.replace(CREDIT_SENTENCE, note)
-      : `${note} ${description}`;
+    return CREDIT_SENTENCE.test(text)
+      ? text.replace(CREDIT_SENTENCE, note)
+      : `${note} ${text}`;
   }
   const note = COST_NOTES[name];
-  return note
-    ? description.replace(CREDIT_SENTENCE, note(standIns))
-    : description;
+  return note ? text.replace(CREDIT_SENTENCE, note(standIns)) : text;
+}
+
+/**
+ * A tool's input schema with its parameters described as this server runs
+ * them. Only the published JSON schema changes: the tool's own schema still
+ * validates the arguments.
+ */
+export function describeInputForStandIns(
+  name: string,
+  schema: StandardSchemaWithJSON,
+  standIns: DataSourceProviders | undefined,
+): StandardSchemaWithJSON {
+  if (!standIns || !STAND_IN_TEXTS[name]) return schema;
+  const standard = schema["~standard"];
+  // Zod calls it for every nested schema.
+  const override = (node: { jsonSchema: { description?: string } }) => {
+    const { description } = node.jsonSchema;
+    if (description) {
+      node.jsonSchema.description = replaceFalseTexts(name, description);
+    }
+  };
+  return {
+    "~standard": {
+      ...standard,
+      jsonSchema: {
+        ...standard.jsonSchema,
+        input: (options) =>
+          standard.jsonSchema.input({
+            ...options,
+            libraryOptions: { ...options.libraryOptions, override },
+          }),
+      },
+    },
+  };
 }
 
 /**
