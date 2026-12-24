@@ -267,6 +267,11 @@ export default {
           await import("@/server/features/ai-visibility/services/scheduledAiVisibility");
         await runScheduledAiVisibility();
       }),
+      withPgClient(async () => {
+        const { runScheduledSocialChecks } =
+          await import("@/server/features/social-tracking/services/scheduledSocialChecks");
+        await runScheduledSocialChecks();
+      }),
     ]);
     for (const result of checks)
       if (result.status === "rejected") throw result.reason;
