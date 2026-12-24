@@ -182,9 +182,10 @@ export type BrightDataBudget = { usedThisMonth: number; monthlyBudget: number };
 /**
  * Bright Data requests behind rank checks: each keyword and device sends one
  * request per page of 10 results, stopping at the page where the domain
- * appears, so a check costs between one page and the full depth. The warning
- * says when a schedule cannot fit the server's monthly cap, or one check
- * cannot fit what is left of it this month.
+ * appears, so a check costs between one page and the full depth, plus the
+ * second try of whatever fails. The warning says when a schedule cannot fit
+ * the server's monthly cap, or one check cannot fit what is left of it this
+ * month.
  */
 export function estimateBrightDataRankCheckRequests(
   totalChecks: number,

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { WorkflowStep } from "cloudflare:workers";
+import { z } from "zod";
+import { AppError } from "@/server/lib/errors";
 import { runLiveCheck } from "./rankCheckPaths";
 
 // Rank checks on Bright Data's live Google SERP: a self-hosted install with
@@ -20,7 +22,10 @@ const testDb = await vi.hoisted(async () => {
 });
 
 vi.mock("cloudflare:workers", () => ({ env: { DATABASE_PROVIDER: "d1" } }));
-vi.mock("@/db", () => ({ db: testDb.db }));
+vi.mock("@/db", () => ({
+  db: testDb.db,
+  withPgClient: (fn: () => unknown) => fn(),
+}));
 vi.mock("@/db/runBatch", () => ({ runBatch: testDb.runBatch }));
 vi.mock(
   "@/server/features/rank-tracking/repositories/RankTrackingRepository",
@@ -35,14 +40,6 @@ vi.mock(
 vi.mock("@/server/lib/dataforseo", () => ({
   fetchRankCheckTaskResult: vi.fn(),
   MAX_TASKS_PER_POST: 100,
-}));
-vi.mock("@/server/workflows/pgStep", () => ({
-  pgStep: (
-    _step: unknown,
-    _name: string,
-    _config: unknown,
-    fn: () => unknown,
-  ) => fn(),
 }));
 
 type Context = Parameters<typeof runLiveCheck>[1];
@@ -62,8 +59,22 @@ const context: Context = {
   trigger: "manual",
 };
 
-// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- steps run directly through the pgStep mock
-const step = {} as WorkflowStep;
+/**
+ * Runs each step once and answers a replay from its saved result, as the
+ * workflow engine does. The server dies before running step `diesAt`.
+ */
+function workflowStep(saved = new Map<string, string>(), diesAt = Infinity) {
+  const run = async (name: string, _config: unknown, fn: () => unknown) => {
+    if (!saved.has(name)) {
+      if (saved.size === diesAt) throw new Error("server restart");
+      saved.set(name, JSON.stringify(await fn()));
+    }
+    const result: unknown = JSON.parse(saved.get(name) ?? "");
+    return result;
+  };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a live check only calls step.do
+  return { do: run } as unknown as WorkflowStep;
+}
 
 /** One parsed Google page in Bright Data's JSON envelope. */
 function page(links: string[], extra: Record<string, unknown> = {}) {
@@ -89,6 +100,23 @@ function sentRequests() {
   });
 }
 
+const urlSchema = z.object({ url: z.string() });
+
+/** The keyword of each Google search sent, in order. */
+function searchedKeywords() {
+  return sentRequests().map(({ body }) =>
+    new URL(urlSchema.parse(body).url).searchParams.get("q"),
+  );
+}
+
+/** Bright Data giving up on a page, on its own side. */
+const timedOut = () =>
+  Response.json({
+    status_code: 504,
+    headers: { "x-brd-error": "timeout 30000ms exceeded" },
+    body: "",
+  });
+
 beforeEach(async () => {
   vi.stubGlobal("fetch", mocks.fetch);
   // A fresh month: every reservation fits.
@@ -113,7 +141,7 @@ it("stores the domain's organic position from the country's Google page", async 
     }),
   );
 
-  await runLiveCheck(step, { ...context, devices: "both" });
+  await runLiveCheck(workflowStep(), { ...context, devices: "both" });
 
   const googleUrl =
     "https://www.google.com.co/search?q=hamburguesas+pereira&hl=es&gl=co&pws=0";
@@ -155,7 +183,7 @@ it("pages deeper only until the domain appears, counting organic results across 
       : page(Array.from({ length: 8 }, (_, i) => `https://site${i}.co/`));
   });
 
-  await runLiveCheck(step, { ...context, serpDepth: 30 });
+  await runLiveCheck(workflowStep(), { ...context, serpDepth: 30 });
 
   expect(mocks.fetch).toHaveBeenCalledTimes(2);
   expect(mocks.insertSnapshots).toHaveBeenCalledWith([
@@ -163,29 +191,113 @@ it("pages deeper only until the domain appears, counting organic results across 
   ]);
 });
 
-it("records a page Bright Data could not fetch as a failed check", async () => {
-  mocks.fetch.mockImplementation(async () =>
-    Response.json({
-      status_code: 502,
-      headers: { "x-brd-error": "No ready cookies" },
-      body: "",
-    }),
-  );
+it.each([
+  { failure: "timed out", answer: timedOut },
+  {
+    failure: "answers HTTP 408, its own timeout",
+    answer: () => new Response("Peer did not connect", { status: 408 }),
+  },
+  {
+    failure: "hit its rate limit",
+    answer: () => new Response("Slow down", { status: 429 }),
+  },
+  {
+    failure: "returned a first page without organic results",
+    answer: () => page([], { snack_pack: [{ name: "Burger Place" }] }),
+  },
+])(
+  "tries a keyword once more after every batch when Bright Data $failure, and keeps no error if it works",
+  async ({ answer }) => {
+    const keywords = Array.from({ length: 11 }, (_, index) => ({
+      id: `kw_${index}`,
+      keyword: `keyword ${index}`,
+    }));
+    mocks.fetch.mockImplementation(async () => page(["https://example.com/"]));
+    mocks.fetch.mockImplementationOnce(async () => answer());
 
-  await runLiveCheck(step, context);
+    await runLiveCheck(workflowStep(), { ...context, keywords });
 
+    expect(searchedKeywords()).toEqual([
+      ...keywords.map((row) => row.keyword),
+      "keyword 0",
+    ]);
+    expect(mocks.insertSnapshots).toHaveBeenLastCalledWith([
+      expect.objectContaining({ trackingKeywordId: "kw_0", position: 1 }),
+    ]);
+    expect(mocks.setRunErrorIfEmpty).not.toHaveBeenCalled();
+  },
+);
+
+it("records a keyword Bright Data fails twice as a failed check", async () => {
+  mocks.fetch.mockImplementation(async () => timedOut());
+
+  await runLiveCheck(workflowStep(), context);
+
+  expect(mocks.fetch).toHaveBeenCalledTimes(2);
   expect(mocks.insertSnapshots).not.toHaveBeenCalled();
   expect(mocks.setRunErrorIfEmpty).toHaveBeenCalledWith(
     "run_1",
-    expect.stringContaining("No ready cookies"),
+    expect.stringContaining("timeout 30000ms exceeded"),
+  );
+});
+
+it("still tries a failed keyword again when a server restart replays the run", async () => {
+  mocks.fetch.mockImplementation(async () => page(["https://example.com/"]));
+  mocks.fetch.mockImplementationOnce(async () => timedOut());
+  const saved = new Map<string, string>();
+
+  await expect(runLiveCheck(workflowStep(saved, 1), context)).rejects.toThrow(
+    "server restart",
+  );
+  await runLiveCheck(workflowStep(saved), context);
+
+  expect(mocks.fetch).toHaveBeenCalledTimes(2);
+  expect(mocks.insertSnapshots).toHaveBeenCalledExactlyOnceWith([
+    expect.objectContaining({ trackingKeywordId: "kw_1", position: 1 }),
+  ]);
+});
+
+it.each([
+  { failure: "refuses the API key", status: 401 },
+  { failure: "rejects the request", status: 400 },
+])("does not try again when Bright Data $failure", async ({ status }) => {
+  mocks.fetch.mockImplementation(async () => new Response("No", { status }));
+
+  await runLiveCheck(workflowStep(), context);
+
+  expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  expect(mocks.setRunErrorIfEmpty).toHaveBeenCalledOnce();
+});
+
+// A second call would be billed.
+it("does not try a failed DataForSEO keyword again", async () => {
+  const rankCheckBatch = vi.fn().mockResolvedValue([
+    {
+      status: "rejected",
+      reason: new AppError("UPSTREAM_UNAVAILABLE", "Internal SE Server Error"),
+    },
+  ]);
+
+  await runLiveCheck(workflowStep(), {
+    ...context,
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a live check only calls rankCheckBatch
+    client: { serp: { rankCheckBatch } } as unknown as Context["client"],
+    brightData: null,
+  });
+
+  expect(rankCheckBatch).toHaveBeenCalledOnce();
+  expect(mocks.setRunErrorIfEmpty).toHaveBeenCalledWith(
+    "run_1",
+    "Internal SE Server Error",
   );
 });
 
 it("sends nothing once the monthly budget is used up", async () => {
   mocks.reserveCalls.mockResolvedValue(null);
 
-  await runLiveCheck(step, context);
+  await runLiveCheck(workflowStep(), context);
 
+  expect(mocks.reserveCalls).toHaveBeenCalledOnce();
   expect(mocks.fetch).not.toHaveBeenCalled();
   expect(mocks.insertSnapshots).not.toHaveBeenCalled();
   expect(mocks.setRunErrorIfEmpty).toHaveBeenCalledWith(
@@ -204,13 +316,13 @@ it("lets a scheduled check reuse the organization's recent first page and pay on
         });
   });
 
-  await runLiveCheck(step, context);
-  await runLiveCheck(step, {
+  await runLiveCheck(workflowStep(), context);
+  await runLiveCheck(workflowStep(), {
     ...context,
     domain: "other.co",
     trigger: "scheduled",
   });
-  await runLiveCheck(step, {
+  await runLiveCheck(workflowStep(), {
     ...context,
     domain: "deep.co",
     serpDepth: 20,
@@ -254,9 +366,17 @@ it.each([
     vi.setSystemTime(new Date("2026-10-01T12:00:00Z"));
     mocks.fetch.mockImplementation(async () => page(["https://example.com/"]));
 
-    await runLiveCheck(step, { ...context, trigger: "scheduled", ...first });
+    await runLiveCheck(workflowStep(), {
+      ...context,
+      trigger: "scheduled",
+      ...first,
+    });
     vi.setSystemTime(new Date(Date.UTC(2026, 9, 1 + daysLater, 12)));
-    await runLiveCheck(step, { ...context, trigger: "scheduled", ...second });
+    await runLiveCheck(workflowStep(), {
+      ...context,
+      trigger: "scheduled",
+      ...second,
+    });
 
     expect(mocks.fetch).toHaveBeenCalledTimes(2);
   },

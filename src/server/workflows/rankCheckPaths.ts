@@ -26,11 +26,16 @@ const SINGLE_ATTEMPT_STEP_CONFIG = {
 
 // Bright Data fetches one Google page per request in 20-100 s, and a deep
 // check pages until it finds the domain, so its batches get room for 10
-// pages at the request timeout. Not retried: a retry spends budget again.
+// pages at the request timeout. The step is not retried, which would spend
+// budget again on every pair: runLiveCheck tries only the failed ones again.
 const BRIGHT_DATA_STEP_CONFIG = {
   retries: { limit: 0, delay: "1 second" as const },
   timeout: "25 minutes" as const,
 };
+
+// Failures on the provider's side, which asking again often gets past. A
+// budget, key or validation error would only repeat.
+const RETRYABLE_CODES = new Set(["UPSTREAM_UNAVAILABLE", "RATE_LIMITED"]);
 
 type KeywordEntry = { id: string; keyword: string };
 type RankCheckResultWithDevice = RankCheckResult & {
@@ -97,12 +102,14 @@ function expandToTaskInputs(
  * are logged and skipped; if the hold itself fails, no call runs and every
  * pair fails with that error. On Bright Data each pair instead reserves its
  * requests from the monthly budget one page at a time. Returns the snapshot
- * count written.
+ * count written and, with `mayRetry`, the pairs that failed on the provider's
+ * side, to try once more: their error is not put on the run yet.
  */
 async function checkBatchLive(
   ctx: CheckContext,
   tasks: RankCheckTaskInput[],
-): Promise<number> {
+  mayRetry = false,
+): Promise<{ written: number; retryLater: RankCheckTaskInput[] }> {
   const inputs = tasks.map((task) => ({
     keyword: task.keyword,
     keywordId: task.keywordId,
@@ -133,6 +140,7 @@ async function checkBatchLive(
     settled = tasks.map(() => ({ status: "rejected", reason: error }));
   }
   const results: RankCheckResultWithDevice[] = [];
+  const retryLater: RankCheckTaskInput[] = [];
   let firstError: string | null = null;
   settled.forEach((outcome, index) => {
     if (outcome.status === "fulfilled") {
@@ -142,12 +150,13 @@ async function checkBatchLive(
     const reason: unknown = outcome.reason;
     const code = reason instanceof AppError ? reason.code : "UNKNOWN";
     const message = reason instanceof Error ? reason.message : String(reason);
-    firstError ??= message;
-    // The provider erring on its own side is a flake, not our bug: the
-    // keyword just misses this run and finalize reports it to the user. Every
+    const task = tasks[index];
+    if (mayRetry && RETRYABLE_CODES.has(code)) retryLater.push(task);
+    else firstError ??= message;
+    // The provider erring on its own side is a flake, not our bug: at worst
+    // the keyword misses this run and finalize reports it to the user. Every
     // other rejection (no credits, bad API key) is ours and stays at error.
     const log = code === "UPSTREAM_UNAVAILABLE" ? console.warn : console.error;
-    const task = tasks[index];
     log(
       `[rank-check] ${ctx.runId} live call failed (${code}) keyword="${task.keyword}" device=${task.device}: ${message}`,
     );
@@ -160,7 +169,7 @@ async function checkBatchLive(
       mapResultsToSnapshotRows(ctx.runId, results),
     );
   }
-  return results.length;
+  return { written: results.length, retryLater };
 }
 
 /**
@@ -168,29 +177,48 @@ async function checkBatchLive(
  * Snapshots are written incrementally after each batch so partial results
  * survive batch failures. ~6s per keyword batch.
  * Each batch is billed with one credit hold and one settle (checkBatchLive).
+ * On Bright Data, pairs that failed on its side are tried once more at the end.
  */
 export async function runLiveCheck(
   step: WorkflowStep,
   ctx: CheckContext,
 ): Promise<void> {
+  // A second DataForSEO call would be billed, so only Bright Data's failures
+  // get one.
+  const mayRetry = ctx.brightData != null;
+  // Filled from what the steps return, so a replayed run retries the same pairs.
+  const failed: RankCheckTaskInput[] = [];
   for (let i = 0; i < ctx.keywords.length; i += KEYWORDS_PER_BATCH) {
     const keywordBatch = ctx.keywords.slice(i, i + KEYWORDS_PER_BATCH);
     const batchTasks = expandToTaskInputs(keywordBatch, ctx.devices);
     const batchIndex = Math.floor(i / KEYWORDS_PER_BATCH);
     const keywordsChecked = i + keywordBatch.length;
 
-    await pgStep(
+    const { retryLater } = await pgStep(
       step,
       `live-batch-${batchIndex}`,
       ctx.brightData ? BRIGHT_DATA_STEP_CONFIG : SINGLE_ATTEMPT_STEP_CONFIG,
       async () => {
-        const written = await checkBatchLive(ctx, batchTasks);
+        const outcome = await checkBatchLive(ctx, batchTasks, mayRetry);
         // Progress for the UI; finalize recounts from the DB anyway.
         await RankTrackingRepository.updateRun(ctx.runId, {
           keywordsChecked,
         });
-        return written;
+        return outcome;
       },
+    );
+    failed.push(...retryLater);
+  }
+
+  for (let i = 0; i < failed.length; i += KEYWORDS_PER_BATCH) {
+    const batch = failed.slice(i, i + KEYWORDS_PER_BATCH);
+    const batchIndex = Math.floor(i / KEYWORDS_PER_BATCH);
+
+    await pgStep(
+      step,
+      `retry-batch-${batchIndex}`,
+      BRIGHT_DATA_STEP_CONFIG,
+      () => checkBatchLive(ctx, batch),
     );
   }
 }
@@ -428,12 +456,13 @@ export async function runQueuedCheck(
     const batch = stragglers.slice(i, i + KEYWORDS_PER_BATCH);
     const batchIndex = Math.floor(i / KEYWORDS_PER_BATCH);
 
-    stats.fallbackChecked += await pgStep(
+    const { written } = await pgStep(
       step,
       `fallback-batch-${batchIndex}`,
       SINGLE_ATTEMPT_STEP_CONFIG,
       () => checkBatchLive(ctx, batch),
     );
+    stats.fallbackChecked += written;
   }
 
   return stats;

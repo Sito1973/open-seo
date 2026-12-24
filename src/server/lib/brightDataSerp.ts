@@ -181,7 +181,7 @@ export function brightDataBudgetLine(usedThisMonth: number): string {
   return `Bright Data budget: ${usedThisMonth} of ${MONTHLY_BUDGET} SERP requests used this month (resets on the 1st, UTC).`;
 }
 
-export const BRIGHTDATA_RANK_CHECK_NOTE = `Rank checks on this server run on Bright Data's live Google SERP: each keyword and device sends one request per 10 results of depth, stopping at the page where the tracked domain appears, from this server's monthly budget of ${MONTHLY_BUDGET} requests. A scheduled check reuses the first page of the same search (keyword, market and device) fetched in this organization in the last ${FIRST_PAGE_REUSE_DAYS} days, by any tracker or SERP tool, when it has organic results, and sends requests only for the pages after it; a manual check always fetches live.`;
+export const BRIGHTDATA_RANK_CHECK_NOTE = `Rank checks on this server run on Bright Data's live Google SERP: each keyword and device sends one request per 10 results of depth, stopping at the page where the tracked domain appears, from this server's monthly budget of ${MONTHLY_BUDGET} requests. A keyword that fails on Bright Data's side is tried once more at the end of the check, so a check can send up to twice as many. A scheduled check reuses the first page of the same search (keyword, market and device) fetched in this organization in the last ${FIRST_PAGE_REUSE_DAYS} days, by any tracker or SERP tool, and sends requests only for the pages after it; a manual check always fetches live.`;
 
 function hostOf(link: string | null | undefined): string | null {
   if (!link) return null;
@@ -278,8 +278,9 @@ function httpError(status: number, detail: string): AppError {
   if (status === 429) {
     return new AppError("RATE_LIMITED", `Bright Data rate limit: ${detail}`);
   }
+  // 408 is Bright Data's own timeout reaching Google.
   return new AppError(
-    status >= 500 ? "UPSTREAM_UNAVAILABLE" : "INTERNAL_ERROR",
+    status >= 500 || status === 408 ? "UPSTREAM_UNAVAILABLE" : "INTERNAL_ERROR",
     `Bright Data: ${detail}`,
   );
 }

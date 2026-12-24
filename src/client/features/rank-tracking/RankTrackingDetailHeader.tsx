@@ -177,7 +177,7 @@ function BrightDataCost({
   monthlyBudget: number;
 }) {
   return (
-    <span title="Each keyword and device sends one Bright Data request per page of 10 results, stopping at the page where the domain appears.">
+    <span title="Each keyword and device sends one Bright Data request per page of 10 results, stopping at the page where the domain appears. A keyword that fails is tried once more.">
       {formatRequestRange(minRequests, maxRequests)} Bright Data requests/check
       &middot; {remaining.toLocaleString("en-US")} of{" "}
       {monthlyBudget.toLocaleString("en-US")} left this month
