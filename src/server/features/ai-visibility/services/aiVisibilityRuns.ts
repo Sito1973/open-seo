@@ -7,6 +7,10 @@ import {
 import { AiVisibilityError } from "./aiVisibilityErrors";
 import { aiScope } from "./aiVisibilityConfiguration";
 import { isHostedServerAuthMode } from "@/server/lib/runtime-env";
+import {
+  STUCK_RUN_AFTER_MS,
+  terminateStuckWorkflow,
+} from "@/server/lib/stuckWorkflow";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
 import type { AiRun } from "@/shared/ai-visibility";
 import type { RunAiCheckInput } from "@/types/schemas/ai-visibility";
@@ -33,15 +37,20 @@ const STARTUP_GRACE_MS = 60_000;
 
 /**
  * Why an active run's workflow is no longer collecting it, or null while it
- * is. The workflow instance id is the run id, like rank checks.
+ * is. The workflow instance id is the run id, like rank checks. A run active
+ * for too long is stuck, even if its workflow still reports running.
  */
 async function staleRunReason(run: RunRow): Promise<string | null> {
   if (run.status !== "queued" && run.status !== "running") return null;
   const status = await env.AI_VISIBILITY_WORKFLOW.get(run.id)
     .then((instance) => instance.status())
     .catch(() => null);
-  if (status && ACTIVE_WORKFLOW_STATUSES.has(status.status)) return null;
-  if (Date.now() - Date.parse(run.createdAt) < STARTUP_GRACE_MS) return null;
+  const ageMs = Date.now() - Date.parse(run.createdAt);
+  if (status && ACTIVE_WORKFLOW_STATUSES.has(status.status)) {
+    if (ageMs < STUCK_RUN_AFTER_MS) return null;
+    return `Collection did not finish within ${STUCK_RUN_AFTER_MS / 3_600_000} hours.`;
+  }
+  if (ageMs < STARTUP_GRACE_MS) return null;
   return status
     ? `Collection stopped (${status.status}).`
     : "Collection stopped before it started.";
@@ -62,6 +71,8 @@ export async function failAiRun(runId: string, error: string) {
 export async function reconcileAiRun(run: RunRow): Promise<RunRow> {
   const reason = await staleRunReason(run);
   if (!reason) return run;
+  // A stuck instance may still be running: stop it so it posts no more calls.
+  await terminateStuckWorkflow(env.AI_VISIBILITY_WORKFLOW, run.id);
   await failAiRun(run.id, reason);
   return (await repo.getRunInternal(run.id)) ?? run;
 }
