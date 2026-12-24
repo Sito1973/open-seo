@@ -1,11 +1,12 @@
 import { waitUntil } from "cloudflare:workers";
-import { sort } from "remeda";
+import { partition, sort } from "remeda";
 import { z } from "zod";
 import { hasGoogleOAuthConfig } from "@/server/features/google/oauth-config";
 import {
   GscConnectionRepository,
   type GscConnection,
 } from "@/server/features/gsc/repositories/GscConnectionRepository";
+import { toDimensionRows } from "@/server/features/gsc/searchPerformanceReport";
 import {
   GscService,
   isExpectedGrantFailure,
@@ -27,6 +28,15 @@ const siteDataSchema = z.object({
   siteUrl: z.string(),
   startDate: z.string(),
   endDate: z.string(),
+  /** Each query over the whole property, as Search Console shows it. */
+  queries: z.array(
+    z.object({
+      key: z.string(),
+      clicks: z.number(),
+      impressions: z.number(),
+      position: z.number(),
+    }),
+  ),
   queryPages: z.array(
     z.object({
       query: z.string(),
@@ -58,8 +68,8 @@ export type SearchConsoleSource = {
 
 type OwnSiteKeyword = {
   keyword: string;
-  /** Average position, weighted by impressions. */
-  position: number | null;
+  /** Average position in Search Console. */
+  position: number;
   clicks: number;
   impressions: number;
   /** The page with the most impressions for the query. */
@@ -136,52 +146,43 @@ export async function loadOwnSiteData(input: {
     metrics.map((metric) => [metric.keyword.toLowerCase(), metric]),
   );
 
-  const inScope = site.queryPages.filter((row) =>
+  const [inScope, outOfScope] = partition(site.queryPages, (row) =>
     pageInScope(row.page, input.target),
   );
-  const byQuery = new Map<
-    string,
-    {
-      clicks: number;
-      impressions: number;
-      positionSum: number;
-      url: string;
-      urlImpressions: number;
-    }
-  >();
+  // Each query's best page in scope, with the clicks of all its pages there.
+  const byQuery = new Map<string, (typeof inScope)[number]>();
   const keywordsByPage = new Map<string, number>();
   for (const row of inScope) {
     keywordsByPage.set(row.page, (keywordsByPage.get(row.page) ?? 0) + 1);
-    const entry = byQuery.get(row.query) ?? {
-      clicks: 0,
-      impressions: 0,
-      positionSum: 0,
-      url: row.page,
-      urlImpressions: -1,
-    };
-    entry.clicks += row.clicks;
-    entry.impressions += row.impressions;
-    entry.positionSum += row.position * row.impressions;
-    if (row.impressions > entry.urlImpressions) {
-      entry.url = row.page;
-      entry.urlImpressions = row.impressions;
-    }
-    byQuery.set(row.query, entry);
+    const entry = byQuery.get(row.query);
+    const best = entry && entry.impressions >= row.impressions ? entry : row;
+    byQuery.set(row.query, {
+      ...best,
+      clicks: row.clicks + (entry?.clicks ?? 0),
+    });
   }
+  // Adding up a query's pages would count a search once for every page it
+  // showed, so its numbers are the ones Search Console has for the query alone.
+  // Those cover the whole property: a query that also shows pages outside the
+  // target gets the ones of its best page.
+  const alsoOutside = new Set(outOfScope.map((row) => row.query));
+  const totals = new Map(
+    site.queries
+      .filter((row) => !alsoOutside.has(row.key))
+      .map((row) => [row.key, row]),
+  );
 
   const keywords = sort(
     [...byQuery].map(([keyword, entry]): OwnSiteKeyword => {
       const metric = metricsByKeyword.get(keyword.toLowerCase());
+      const { clicks, impressions, position } = totals.get(keyword) ?? entry;
       return {
         keyword,
-        position:
-          entry.impressions > 0
-            ? Math.round((entry.positionSum / entry.impressions) * 10) / 10
-            : null,
-        clicks: entry.clicks,
-        impressions: entry.impressions,
-        url: entry.url,
-        relativeUrl: toRelativePath(entry.url),
+        position: Math.round(position * 10) / 10,
+        clicks,
+        impressions,
+        url: entry.page,
+        relativeUrl: toRelativePath(entry.page),
         searchVolume: metric?.searchVolume ?? null,
         cpc: metric?.cpc ?? null,
         keywordDifficulty: metric?.keywordDifficulty ?? null,
@@ -229,7 +230,7 @@ export function searchConsoleNote(
         : "none yet";
     return `No Search Console data for ${target}. This server has no DataForSEO for domain research, so it reads it from Google Search Console and covers only the sites connected to a project in this organization (connected: ${sites}). Connect the property under the project's Settings → Integrations.`;
   }
-  return `Source: Google Search Console property ${source.siteUrl}, ${source.startDate} to ${source.endDate}, all countries. Traffic is real clicks, position is the average position weighted by impressions, and Search Console leaves out anonymized queries, so keyword counts are a minimum. No credits used.`;
+  return `Source: Google Search Console property ${source.siteUrl}, ${source.startDate} to ${source.endDate}, all countries. Traffic is real clicks. Impressions and average position are the ones Search Console shows for the query, or for its best page in the target when the query also shows pages outside it. Search Console leaves out anonymized queries, so keyword counts are a minimum. No credits used.`;
 }
 
 /**
@@ -269,8 +270,8 @@ function pageInScope(page: string, target: ResearchTarget): boolean {
   }
 }
 
-/** One `[query, page]` and one `[page]` report of the last 28 days. Page
- *  rows carry the clicks of anonymized queries too. */
+/** A `[query]`, a `[query, page]` and a `[page]` report of the last 28 days.
+ *  Page rows carry the clicks of anonymized queries too. */
 async function loadSite(
   organizationId: string,
   connection: GscConnection,
@@ -289,10 +290,12 @@ async function loadSite(
       dateRange: "last_28_days",
       rowLimit: SITE_ROW_LIMIT,
     });
+  let queries;
   let queryPages;
   let pages;
   try {
-    [queryPages, pages] = await Promise.all([
+    [queries, queryPages, pages] = await Promise.all([
+      report(["query"]),
       report(["query", "page"]),
       report(["page"]),
     ]);
@@ -310,6 +313,7 @@ async function loadSite(
     siteUrl: connection.siteUrl,
     startDate: queryPages.request.startDate,
     endDate: queryPages.request.endDate,
+    queries: toDimensionRows(queries.rows),
     queryPages: queryPages.rows.flatMap((row) => {
       const [query, page] = row.keys ?? [];
       return query && page

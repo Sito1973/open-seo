@@ -74,9 +74,7 @@ export function DomainKeywordsTable({
           <SortableHeader
             label="Rank"
             helpText={
-              searchConsole
-                ? "Average position in Search Console, weighted by impressions."
-                : undefined
+              searchConsole ? "Average position in Search Console." : undefined
             }
             column={domainSortColumn(
               sortMode === "rank",

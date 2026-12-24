@@ -51,7 +51,7 @@ function keywordsPage(overrides: Record<string, unknown> = {}) {
   return DomainService.getKeywordsPage(
     {
       projectId: "project_1",
-      domain: "bandidos.co",
+      domain: "elasador.co",
       scope: "domain",
       locationCode: 2170,
       languageCode: "es",
@@ -68,23 +68,26 @@ function keywordsPage(overrides: Record<string, unknown> = {}) {
 
 type SearchConsoleRow = {
   query: string;
-  page: string;
+  /** Left out on the rows of the `[query]` report. */
+  page?: string;
   clicks: number;
   impressions: number;
   position?: number;
 };
 
-/** The site's `[query, page]` report, and its `[page]` report (one page each). */
+/** The site's `[query]`, `[query, page]` and `[page]` reports (one page each). */
 function searchConsoleRows(rows: SearchConsoleRow[]) {
   mocks.getPerformance.mockImplementation(
-    async ({ dimensions }: { dimensions: string[] }) => ({
+    async ({ dimensions }: { dimensions: Array<"query" | "page"> }) => ({
       request: { startDate: "2026-09-20", endDate: "2026-10-18" },
-      rows: rows.map((row) => ({
-        keys: dimensions.length === 2 ? [row.query, row.page] : [row.page],
-        clicks: row.clicks,
-        impressions: row.impressions,
-        position: row.position ?? 1,
-      })),
+      rows: rows
+        .filter((row) => Boolean(row.page) === dimensions.includes("page"))
+        .map((row) => ({
+          keys: dimensions.map((dimension) => row[dimension]),
+          clicks: row.clicks,
+          impressions: row.impressions,
+          position: row.position ?? 1,
+        })),
     }),
   );
 }
@@ -93,12 +96,12 @@ describe("domain research from Search Console", () => {
   beforeEach(() => {
     mocks.usesGoogleFallbacks.mockResolvedValue(true);
     mocks.listByOrganization.mockResolvedValue([
-      { projectId: "project_1", siteUrl: "https://lenos.co/" },
-      { projectId: "project_2", siteUrl: "sc-domain:bandidos.co" },
+      { projectId: "project_1", siteUrl: "https://example.com/" },
+      { projectId: "project_2", siteUrl: "sc-domain:elasador.co" },
     ]);
     mocks.listKeywordMetricsForMarket.mockResolvedValue([
       {
-        keyword: "bandidos pereira",
+        keyword: "el asador",
         searchVolume: 590,
         cpc: 0.3,
         keywordDifficulty: null,
@@ -108,24 +111,26 @@ describe("domain research from Search Console", () => {
 
   it("serves an organization's own site, scoped to the target", async () => {
     searchConsoleRows([
+      // Every search that showed the menu showed the home page above it.
+      { query: "el asador", clicks: 12, impressions: 300, position: 1 },
       {
-        query: "bandidos pereira",
-        page: "https://www.bandidos.co/",
-        clicks: 10,
+        query: "el asador",
+        page: "https://www.elasador.co/menu",
+        clicks: 2,
         impressions: 100,
-        position: 1,
+        position: 5,
       },
       {
-        query: "bandidos pereira",
-        page: "https://www.bandidos.co/menu",
-        clicks: 2,
+        query: "el asador",
+        page: "https://www.elasador.co/",
+        clicks: 10,
         impressions: 300,
-        position: 5,
+        position: 1,
       },
       // A subdomain, outside the "domain" scope.
       {
-        query: "domicilios pereira",
-        page: "https://pedidos.bandidos.co/",
+        query: "domicilios",
+        page: "https://pedidos.elasador.co/",
         clicks: 5,
         impressions: 50,
       },
@@ -135,7 +140,7 @@ describe("domain research from Search Console", () => {
     const overview = await DomainService.getOverview(
       {
         projectId: "project_1",
-        domain: "bandidos.co",
+        domain: "elasador.co",
         scope: "domain",
         locationCode: 2170,
         languageCode: "es",
@@ -150,24 +155,61 @@ describe("domain research from Search Console", () => {
     expect(page.dataSource).toBe("gsc");
     expect(page.keywords).toEqual([
       {
-        keyword: "bandidos pereira",
-        // Weighted by impressions: (1 × 100 + 5 × 300) / 400.
-        position: 4,
+        keyword: "el asador",
+        position: 1,
         searchVolume: 590,
         traffic: 12,
         cpc: 0.3,
-        url: "https://www.bandidos.co/menu",
-        relativeUrl: "/menu",
+        url: "https://www.elasador.co/",
+        relativeUrl: "/",
         keywordDifficulty: null,
-        impressions: 400,
+        impressions: 300,
       },
     ]);
     expect(overview).toMatchObject({
       organicTraffic: 12,
       organicKeywords: 1,
-      searchConsole: { siteUrl: "sc-domain:bandidos.co" },
+      searchConsole: { siteUrl: "sc-domain:elasador.co" },
     });
     expect(mocks.createDataforseoClient).not.toHaveBeenCalled();
+  });
+
+  it("gives a query that also shows pages outside the target its best page's numbers", async () => {
+    searchConsoleRows([
+      { query: "reservas", clicks: 9, impressions: 60, position: 2 },
+      {
+        query: "reservas",
+        page: "https://www.elasador.co/contacto",
+        clicks: 1,
+        impressions: 10,
+        position: 6,
+      },
+      {
+        query: "reservas",
+        page: "https://www.elasador.co/reservas",
+        clicks: 3,
+        impressions: 40,
+        position: 3,
+      },
+      {
+        query: "reservas",
+        page: "https://pedidos.elasador.co/",
+        clicks: 5,
+        impressions: 50,
+      },
+    ]);
+
+    const page = await keywordsPage();
+
+    expect(page.keywords).toMatchObject([
+      {
+        url: "https://www.elasador.co/reservas",
+        impressions: 40,
+        position: 3,
+        // Clicks go to one page each, so both pages in scope add up.
+        traffic: 4,
+      },
+    ]);
   });
 
   it("filters and sorts in memory, rows without the value last", async () => {
@@ -178,7 +220,7 @@ describe("domain research from Search Console", () => {
     searchConsoleRows(
       ["domicilio", "menu", "carta"].map((query) => ({
         query,
-        page: `https://bandidos.co/${query}`,
+        page: `https://elasador.co/${query}`,
         clicks: 1,
         impressions: 10,
       })),
