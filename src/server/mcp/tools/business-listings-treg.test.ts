@@ -259,10 +259,13 @@ it("asks once more when the provider stops early, and adds up both charges", asy
   expect(result.structuredContent).toMatchObject({
     reviews: { length: 8 },
     treg: { chargedUsd: 0.00028 },
-    notes: expect.arrayContaining([
+  });
+  expect(result.structuredContent).toHaveProperty(
+    "notes",
+    expect.arrayContaining([
       expect.stringContaining("8 of the 10 reviews asked for"),
     ]),
-  });
+  );
 });
 
 it("asks for a shorter list after a call that failed", async () => {
@@ -315,9 +318,12 @@ it.each([
     expect(result.structuredContent).toMatchObject({
       provider: "google_places",
       reviews: [{ review_text: "Excelente" }],
-      notes: expect.arrayContaining([
+    });
+    expect(result.structuredContent).toHaveProperty(
+      "notes",
+      expect.arrayContaining([
         expect.stringContaining(`Reason: ${treg.reason}`),
       ]),
-    });
+    );
   },
 );

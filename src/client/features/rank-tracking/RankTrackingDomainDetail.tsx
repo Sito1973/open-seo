@@ -17,6 +17,7 @@ import { Alert, AlertDescription } from "@/client/components/ui/alert";
 import { useHostedPlanGate } from "@/client/features/billing/HostedPlanGate";
 import { captureClientEvent } from "@/client/lib/posthog";
 import { FreePlanAlert } from "./FreePlanAlert";
+import { RankRunAlerts } from "./RankRunAlerts";
 import { RankTrackingDetailHeader } from "./RankTrackingDetailHeader";
 import { RankTrackingOverview } from "./RankTrackingOverview";
 import { RankTrackingTable } from "./RankTrackingTable";
@@ -244,36 +245,7 @@ export function RankTrackingDomainDetail({
         </Alert>
       )}
 
-      {latestRun?.maybeStale && (
-        <Alert variant="warning">
-          <AlertTriangle />
-          <AlertDescription className="text-foreground">
-            This run may be unresponsive and will be cleaned up automatically.
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {latestRun?.status === "failed" && (
-        <Alert variant="destructive">
-          <AlertTriangle />
-          <AlertDescription className="text-foreground">
-            <p>
-              <span className="font-medium">Last check failed.</span>{" "}
-              {latestRun.errorMessage}
-            </p>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {/* The keywords whose results Google did not return. */}
-      {latestRun?.status === "completed" && latestRun.errorMessage && (
-        <Alert variant="warning">
-          <AlertTriangle />
-          <AlertDescription className="text-foreground">
-            {latestRun.errorMessage}
-          </AlertDescription>
-        </Alert>
-      )}
+      <RankRunAlerts run={latestRun} />
 
       <FreePlanAlert visible={planStatus === "free"} />
 
