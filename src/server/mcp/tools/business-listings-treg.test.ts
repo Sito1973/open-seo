@@ -265,6 +265,28 @@ it("asks once more when the provider stops early, and adds up both charges", asy
   });
 });
 
+it("asks for a shorter list after a call that failed", async () => {
+  const answers = [
+    Response.json({ detail: "timeout" }, { status: 502 }),
+    tregResponse(fiveStars(30), 140),
+  ];
+  answerWith(mocks.fetch, {
+    [PLACE_URL]: placesAnswer,
+    [REVIEWS_URL]: () => answers.shift()!,
+  });
+
+  const result = await getBusinessReviewsTool.handler(
+    { projectId: "project_1", placeId, depth: 100 },
+    makeToolContext(),
+  );
+
+  expect(sentRequests(mocks.fetch).at(-1)?.body).toMatchObject({ limit: 30 });
+  expect(result.structuredContent).toMatchObject({
+    provider: "treg",
+    reviews: { length: 30 },
+  });
+});
+
 it.each([
   {
     reason: "treg: engine down",

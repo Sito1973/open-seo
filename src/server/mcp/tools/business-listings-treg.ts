@@ -48,10 +48,14 @@ export async function readTregUpdates(
 /** Another try only while the client is still likely to be waiting. */
 const RETRY_WINDOW_MS = 45_000;
 
+/** The provider cuts a call at 18 seconds, which this many reviews fit in. */
+const QUICK_REVIEWS = 30;
+
 /**
- * The provider fails, or stops after a handful of reviews, on many calls and
- * answers the same question in full a moment later: a call that brought less
- * than half of `expected` is made once more. Keeps the fuller answer.
+ * The provider stops after a handful of reviews on many calls and answers the
+ * same question in full a moment later, or runs out of time on a long list: a
+ * call that brought less than half of `expected` is made once more, for a
+ * shorter list when it failed. Keeps the fuller answer.
  */
 async function fetchReviewsTwice(
   apiKey: string,
@@ -60,12 +64,12 @@ async function fetchReviewsTwice(
 ) {
   const startedAt = Date.now();
   let chargedUsd = 0;
-  const read = async () => {
-    const answer = await fetchGoogleReviews(apiKey, input);
+  const read = async (limit: number) => {
+    const answer = await fetchGoogleReviews(apiKey, { ...input, limit });
     chargedUsd += answer.charge.chargedUsd;
     return answer;
   };
-  const first = await read().catch((error: unknown) => {
+  const first = await read(input.limit).catch((error: unknown) => {
     if (error instanceof AppError) return error;
     throw error;
   });
@@ -73,7 +77,11 @@ async function fetchReviewsTwice(
     !(first instanceof AppError) && first.reviews.length * 2 >= expected;
   let best = first;
   if (!enough && Date.now() - startedAt < RETRY_WINDOW_MS) {
-    const second = await read().catch(() => null);
+    const second = await read(
+      first instanceof AppError
+        ? Math.min(input.limit, QUICK_REVIEWS)
+        : input.limit,
+    ).catch(() => null);
     if (
       second &&
       (first instanceof AppError ||
